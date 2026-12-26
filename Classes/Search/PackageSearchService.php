@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Http\RepositoryClient;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Http\RequestFactory;
 
 /**
  * Aggregator service for searching packages across all configured repositories
@@ -26,7 +26,7 @@ class PackageSearchService
     public function __construct(
         private readonly PackagistService $packagistService,
         private readonly RepositoryService $repositoryService,
-        private readonly RequestFactory $requestFactory,
+        private readonly RepositoryClient $repositoryClient,
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
         private readonly LoggerInterface $logger,
@@ -129,10 +129,9 @@ class PackageSearchService
                 'composer' => new ComposerRepoSearchProvider(
                     $name,
                     $url,
-                    $this->requestFactory,
+                    $this->repositoryClient,
                     $this->cache,
                     $this->logger,
-                    $this->repositoryService->getAuthHeadersForUrl($url),
                 ),
                 'path' => new PathRepoSearchProvider(
                     $name,

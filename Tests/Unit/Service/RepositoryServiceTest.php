@@ -12,6 +12,7 @@ use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
@@ -182,6 +183,22 @@ final class RepositoryServiceTest extends UnitTestCase
         self::assertFalse($subject->setAuth('unknown', 'example.com', ['token' => 'secret'])->success);
         self::assertFalse($subject->removeAuth('bearer', 'example.com')->success);
         self::assertFileDoesNotExist($this->projectPath . '/auth.json');
+    }
+
+    #[Test]
+    #[TestWith(['https://example.com/packages.json', ['PRIVATE-TOKEN' => 'secret']])]
+    #[TestWith(['https://EXAMPLE.com/packages.json', ['PRIVATE-TOKEN' => 'secret']])]
+    #[TestWith(['http://example.com/packages.json', []])]
+    #[TestWith(['https://sub.example.com/packages.json', []])]
+    #[TestWith(['https://example.com:8443/packages.json', []])]
+    #[TestWith(['https://example.com@other.example.org/packages.json', []])]
+    #[TestWith(['not a url', []])]
+    public function credentialsAreOnlyUsedForTheirHost(string $url, array $expected): void
+    {
+        $subject = $this->createSubject();
+        $subject->setAuth('gitlab-token', 'example.com', ['token' => 'secret']);
+
+        self::assertSame($expected, $subject->getAuthHeadersForUrl($url));
     }
 
     /**

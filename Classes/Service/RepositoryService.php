@@ -278,17 +278,18 @@ class RepositoryService
     /**
      * Get HTTP auth headers for a URL based on auth.json configuration.
      *
-     * Reads the project-level auth.json and returns appropriate HTTP headers
-     * for the URL's host. For internal use — never expose raw credentials to frontend.
+     * Only for HTTPS, and only for the exact host and port the credentials are
+     * stored for, as Composer does. Never expose the result to the frontend.
      *
      * @return array<string, string> HTTP headers for authentication
      */
     public function getAuthHeadersForUrl(string $url): array
     {
-        $host = parse_url($url, PHP_URL_HOST);
-        if (!is_string($host) || $host === '') {
+        $parts = parse_url($url);
+        if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || !isset($parts['host'])) {
             return [];
         }
+        $host = strtolower($parts['host']) . (isset($parts['port']) ? ':' . $parts['port'] : '');
 
         $data = JsonFile::inProject('auth.json')->read();
 
