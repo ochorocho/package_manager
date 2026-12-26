@@ -47,17 +47,39 @@ class RepositoryService
     {
         $repos = [];
         foreach ((array)(JsonFile::inProject('composer.json')->read()['repositories'] ?? []) as $key => $repo) {
-            if (!is_array($repo)) {
+            // Entries without type only disable a repository: {"packagist.org": false}
+            if (!is_array($repo) || !isset($repo['type'])) {
                 continue;
             }
             $repos[] = [
                 'name' => $this->getRepositoryName($key, $repo),
-                'type' => $repo['type'] ?? 'unknown',
+                'type' => $repo['type'],
                 'url' => $repo['url'] ?? '',
             ];
         }
 
         return $repos;
+    }
+
+    /**
+     * Whether the project uses packagist.org. It can be disabled or replaced by
+     * another repository of that name ("packagist" is the old one).
+     */
+    public function isPackagistEnabled(): bool
+    {
+        $isEnabled = true;
+        foreach ((array)(JsonFile::inProject('composer.json')->read()['repositories'] ?? []) as $key => $repository) {
+            if (is_array($repository) && preg_match('#^https?://([a-z0-9.-]+\.)?packagist\.org(/|$)#i', (string)($repository['url'] ?? '')) === 1) {
+                return true;
+            }
+            foreach (['packagist.org', 'packagist'] as $name) {
+                if ($key === $name || (is_array($repository) && (($repository[$name] ?? null) === false || ($repository['name'] ?? null) === $name))) {
+                    $isEnabled = false;
+                }
+            }
+        }
+
+        return $isEnabled;
     }
 
     /**

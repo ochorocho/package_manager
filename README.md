@@ -55,6 +55,18 @@ open it, and TYPO3 asks for the password again before it does.
 - Credentials are written to `auth.json` of the project and never shown again.
   They are only sent to the host they are stored for, and only over HTTPS.
 
+## Which data is sent where
+
+| Data                                    | Receiver                                    |
+|-----------------------------------------|---------------------------------------------|
+| Search terms                            | packagist.org. Other repositories are searched on the server, without sending the term |
+| Names of packages from packagist.org, for their versions and suggestions | packagist.org |
+| Names of other packages, for their versions and suggestions | Their own repository, through Composer |
+| Names of all installed packages, for security problems | packagist.org and other repositories with security data, through `composer audit` |
+
+If the project disables Packagist (`"packagist.org": false` in `repositories`),
+nothing is sent there.
+
 ## Maintenance and diagnosis
 
 | Action                 | Where               | Command                   |

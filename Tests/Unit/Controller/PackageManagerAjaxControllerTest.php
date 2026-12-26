@@ -22,8 +22,8 @@ use Ochorocho\PackageManager\Service\DiagnosisService;
 use Ochorocho\PackageManager\Service\LicenseService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
+use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
-use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -276,7 +276,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
 
         return new PackageManagerAjaxController(
             $composerService,
-            self::createStub(PackagistService::class),
+            self::createStub(PackageDetailsService::class),
             new PackageProtectionService(self::createStub(ExtensionConfiguration::class)),
             $repositoryService ?? self::createStub(RepositoryService::class),
             self::createStub(PackageSearchService::class),
