@@ -31,7 +31,7 @@
             <trans-unit id="installed.updates.checking"><source>Checking for updates…</source></trans-unit>
             <trans-unit id="installed.updates.button"><source>Check for updates</source></trans-unit>
             <trans-unit id="installed.updates.button.title"><source>Check for updates (bypass cache)</source></trans-unit>
-            <trans-unit id="installed.updates.error"><source>Update check failed. Packages are listed but update availability is unknown.</source></trans-unit>
+            <trans-unit id="installed.updates.error"><source>Update check failed. It is unknown whether updates are available.</source></trans-unit>
             <trans-unit id="installed.column.package"><source>Package</source></trans-unit>
             <trans-unit id="installed.column.version"><source>Version</source></trans-unit>
             <trans-unit id="installed.column.description"><source>Description</source></trans-unit>
@@ -89,6 +89,7 @@
             <trans-unit id="composerInfo.diagnostics.composerLock"><source>composer.lock</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.status.present"><source>Present</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.status.missing"><source>Missing</source></trans-unit>
+            <trans-unit id="composerInfo.diagnostics.status.invalid"><source>Invalid</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.status.upToDate"><source>Up to date</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.status.outdated"><source>Outdated</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.platform"><source>Platform Packages</source></trans-unit>
@@ -201,16 +202,12 @@
             <trans-unit id="operation.modal.close"><source>Close</source></trans-unit>
 
             <!-- Operation notifications -->
+            <trans-unit id="operation.success"><source>%s completed</source></trans-unit>
+            <trans-unit id="operation.followUp.title"><source>%s completed, but a follow-up step failed</source></trans-unit>
+            <trans-unit id="operation.followUp.body"><source>The packages were changed. Solve the problem shown below, then run these commands on the server:</source></trans-unit>
+            <trans-unit id="operation.failure.connection"><source>%s: The connection to the server was lost and the result is unknown. Check the installed packages before you try again.</source></trans-unit>
             <trans-unit id="operation.progress.title"><source>In Progress</source></trans-unit>
             <trans-unit id="operation.progress.message"><source>%sing %s...</source></trans-unit>
-            <trans-unit id="operation.success.default"><source>%s completed successfully</source></trans-unit>
-            <trans-unit id="operation.success.setupAndCache"><source>%s completed. Extension setup and cache flush successful.</source></trans-unit>
-            <trans-unit id="operation.success.setupOnly"><source>%s completed. Extension setup successful, cache flush had warnings.</source></trans-unit>
-            <trans-unit id="operation.success.setupWarn"><source>%s completed. Extension setup had warnings (check logs).</source></trans-unit>
-            <trans-unit id="operation.failure.message"><source>%s failed: %s</source></trans-unit>
-            <trans-unit id="operation.failure.unknown"><source>Unknown error</source></trans-unit>
-            <trans-unit id="operation.failure.generic"><source>%s failed</source></trans-unit>
-            <trans-unit id="operation.failure.generic.lower"><source>Failed to %s package</source></trans-unit>
 
             <!-- Package details modal -->
             <trans-unit id="packageDetails.title"><source>Package: %s</source></trans-unit>

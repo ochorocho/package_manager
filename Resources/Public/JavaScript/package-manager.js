@@ -45,10 +45,17 @@ export class PackageManager extends LitElement {
         super();
         this.activeTab = TAB_IDS.INSTALLED;
         this.php = null;
+        this._onBusyChanged = () => this.requestUpdate();
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     connectedCallback() {
         super.connectedCallback();
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.loadPhpBinary();
     }
 

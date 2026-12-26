@@ -130,13 +130,10 @@ class PackageSearchService
                     $url,
                     Environment::getProjectPath(),
                     $this->cache,
-                    $this->logger,
                 ),
                 'vcs' => new VcsRepoSearchProvider(
                     $name,
                     $url,
-                    $this->cache,
-                    $this->logger,
                 ),
                 default => null,
             };

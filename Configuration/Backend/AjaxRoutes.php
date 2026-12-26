@@ -41,6 +41,12 @@ return [
         'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_operation_result' => [
+        'path' => '/package-manager/operation-result',
+        'target' => PackageManagerAjaxController::class . '::getOperationResult',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_php_binary' => [
         'path' => '/package-manager/php-binary',
         'target' => PackageManagerAjaxController::class . '::getPhpBinary',

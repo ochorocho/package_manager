@@ -2,6 +2,7 @@ import { html, LitElement } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import Notification from '@typo3/backend/notification.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import labels from '~labels/package_manager.module';
 import { fetchRepositoriesAndAuth } from '@typo3/package-manager/api/repository-api.js';
 import { EVENTS } from '@typo3/package-manager/util/constants.js';
@@ -62,7 +63,7 @@ export class RepositoriesPanel extends LitElement {
             }
         } catch (error) {
             console.error('Failed to load repositories:', error);
-            Notification.error(labels.get('notification.error'), labels.get('repositories.load.error'));
+            Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('repositories.load.error')));
         } finally {
             this.loading = false;
         }

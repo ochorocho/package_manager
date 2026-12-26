@@ -2,6 +2,7 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import Notification from '@typo3/backend/notification.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import labels from '~labels/package_manager.module';
 import { fetchComposerInfo } from '@typo3/package-manager/api/composer-api.js';
 
@@ -45,7 +46,7 @@ export class ComposerInfoPanel extends LitElement {
             }
         } catch (error) {
             console.error('Failed to load composer info:', error);
-            Notification.error(labels.get('notification.error'), labels.get('composerInfo.load.error'));
+            Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('composerInfo.load.error')));
         } finally {
             this.loading = false;
         }
@@ -180,6 +181,9 @@ export class ComposerInfoPanel extends LitElement {
                                         ? labels.get('composerInfo.diagnostics.status.present')
                                         : labels.get('composerInfo.diagnostics.status.missing')}
                                 </span>
+                                ${diag.composerJson && !diag.composerJsonValid ? html`
+                                    <span class="badge badge-danger ms-1">${labels.get('composerInfo.diagnostics.status.invalid')}</span>
+                                ` : nothing}
                             </dd>
                             <dt class="col-sm-5">${labels.get('composerInfo.diagnostics.composerLock')}</dt>
                             <dd class="col-sm-7">

@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
-use Psr\Log\LoggerInterface;
-use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
 /**
  * Search provider for VCS-type repositories
@@ -17,13 +15,9 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
  */
 class VcsRepoSearchProvider implements PackageSearchProviderInterface
 {
-    private const CACHE_TTL = 3600; // 1 hour
-
     public function __construct(
         private readonly string $name,
         private readonly string $url,
-        private readonly FrontendInterface $cache,
-        private readonly LoggerInterface $logger,
     ) {}
 
     public function getIdentifier(): string

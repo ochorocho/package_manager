@@ -146,7 +146,7 @@ export function renderDryRunPreview(dryRunData) {
  */
 export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
     return new Promise((resolve) => {
-        Modal.advanced({
+        const modal = Modal.advanced({
             title: labels.get('operation.dryRun.title', [actionLabel, displayName]),
             content: renderDryRunPreview(dryRunData),
             size: Modal.sizes.large,
@@ -156,22 +156,48 @@ export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
                     text: labels.get('modal.button.cancel'),
                     btnClass: 'btn-default',
                     name: 'cancel',
-                    trigger: (_e, modal) => {
-                        modal.hideModal();
-                        resolve('cancel');
-                    },
+                    trigger: (_e, modal) => modal.hideModal(),
                 },
                 {
                     text: labels.get('operation.dryRun.confirmButton', [actionLabel]),
                     btnClass: dryRunData.success ? 'btn-primary' : 'btn-warning',
                     name: 'confirm',
                     trigger: (_e, modal) => {
-                        modal.hideModal();
                         resolve('confirm');
+                        modal.hideModal();
                     },
                 },
             ],
         });
+        // Also covers Escape and the close button. Has no effect after a confirmation.
+        modal.addEventListener('typo3-modal-hidden', () => resolve('cancel'), { once: true });
+    });
+}
+
+/**
+ * The packages were changed, but extension:setup or cache:flush failed.
+ */
+export function showFollowUpFailedModal({ actionLabel, data }) {
+    Modal.advanced({
+        title: labels.get('operation.followUp.title', [actionLabel]),
+        content: html`
+            <p>${labels.get('operation.followUp.body')}</p>
+            <ul>
+                ${data.extensionSetupSuccess ? nothing : html`<li><code>vendor/bin/typo3 extension:setup</code></li>`}
+                ${data.cacheFlushSuccess ? nothing : html`<li><code>vendor/bin/typo3 cache:flush</code></li>`}
+            </ul>
+            <div class="pm-output-block pm-scroll-250">${data.output}</div>
+        `,
+        size: Modal.sizes.medium,
+        severity: SeverityEnum.warning,
+        buttons: [
+            {
+                text: labels.get('operation.modal.close'),
+                btnClass: 'btn-default',
+                name: 'close',
+                trigger: (_e, modal) => modal.hideModal(),
+            },
+        ],
     });
 }
 

@@ -3,6 +3,7 @@ import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import labels from '~labels/package_manager.module';
 import { fetchPackageInfo } from '@typo3/package-manager/api/package-api.js';
 
@@ -31,7 +32,7 @@ export async function showPackageDetails(packageName) {
         data = await fetchPackageInfo(packageName);
     } catch (error) {
         console.error('Failed to load package details:', error);
-        Notification.error(labels.get('notification.error'), labels.get('packageDetails.load.error'));
+        Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('packageDetails.load.error')));
         return;
     }
     if (data.status !== 'ok' || !data.info) {

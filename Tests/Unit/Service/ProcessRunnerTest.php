@@ -76,6 +76,18 @@ final class ProcessRunnerTest extends UnitTestCase
     }
 
     #[Test]
+    public function timeoutIsReportedAsFailedProcess(): void
+    {
+        $this->createFile('vendor/bin/typo3', '<?php echo "started"; sleep(20);');
+
+        $result = $this->createRunner(new PhpBinary(PHP_BINARY, PHP_VERSION))->runTypo3([], 1);
+
+        self::assertFalse($result->success);
+        self::assertTrue($result->timedOut);
+        self::assertStringContainsString('Stopped after 1 seconds', $result->errorOutput);
+    }
+
+    #[Test]
     public function missingPhpBinaryIsReportedAsFailedProcess(): void
     {
         $result = $this->createRunner(null)->runComposer(['show'], 10);

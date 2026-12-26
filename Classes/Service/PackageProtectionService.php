@@ -52,7 +52,7 @@ class PackageProtectionService
 
         // Add packages from extension configuration
         $additionalProtected = $this->getAdditionalProtectedPackages();
-        if (!empty($additionalProtected)) {
+        if ($additionalProtected !== []) {
             $protected = array_merge($protected, $additionalProtected);
         }
 
@@ -70,7 +70,7 @@ class PackageProtectionService
             $config = $this->extensionConfiguration->get('package_manager');
             $protectedString = $config['protectedPackages'] ?? '';
 
-            if (empty($protectedString)) {
+            if (!is_string($protectedString) || $protectedString === '') {
                 return [];
             }
 

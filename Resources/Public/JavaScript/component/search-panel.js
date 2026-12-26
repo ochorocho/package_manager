@@ -11,6 +11,7 @@ import {
     searchPackages,
 } from '@typo3/package-manager/api/package-api.js';
 import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import { EVENTS, SEARCH_DEBOUNCE_MS } from '@typo3/package-manager/util/constants.js';
 
 const MAX_VISIBLE_PAGES = 5;
@@ -34,7 +35,6 @@ export class SearchPanel extends LitElement {
         page: { type: Number, state: true },
         totalPages: { type: Number, state: true },
         loading: { type: Boolean, state: true },
-        busy: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -47,10 +47,9 @@ export class SearchPanel extends LitElement {
         this.page = 1;
         this.totalPages = 0;
         this.loading = false;
-        this.busy = false;
         this._debounceHandle = null;
+        this._onBusyChanged = () => this.requestUpdate();
         this._onOperationCompleted = (event) => {
-            this.busy = false;
             if (event.detail?.success && this.query.length >= 2) {
                 this.performSearch(this.page);
             }
@@ -63,11 +62,13 @@ export class SearchPanel extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
         if (this._debounceHandle !== null) {
             clearTimeout(this._debounceHandle);
@@ -96,8 +97,10 @@ export class SearchPanel extends LitElement {
         this.loading = true;
         this.page = page;
         try {
-            const data = await searchPackages(this.query, page);
-            if (data.status === 'ok') {
+            const query = this.query;
+            const data = await searchPackages(query, page);
+            // An older search can answer after a newer one
+            if (data.status === 'ok' && query === this.query && page === this.page) {
                 this.packagistResults = data.packages || [];
                 this.localResults = data.localResults || [];
                 this.sources = data.sources || [];
@@ -106,7 +109,7 @@ export class SearchPanel extends LitElement {
             }
         } catch (error) {
             console.error('Search failed:', error);
-            Notification.error(labels.get('notification.error'), labels.get('search.error'));
+            Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('search.error')));
         } finally {
             this.loading = false;
         }
@@ -118,14 +121,12 @@ export class SearchPanel extends LitElement {
             suggestData = await fetchSuggestions(packageName);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
-            this.busy = true;
             await runOperation('require', packageName, 'Install');
             return;
         }
         const hasSuggestions =
             suggestData?.status === 'ok' && Object.keys(suggestData.suggestions || {}).length > 0;
         if (!hasSuggestions) {
-            this.busy = true;
             await runOperation('require', packageName, 'Install');
             return;
         }
@@ -133,7 +134,6 @@ export class SearchPanel extends LitElement {
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
         await runOperation('update', packageName, 'Update');
     }
 
@@ -179,7 +179,6 @@ export class SearchPanel extends LitElement {
                         const checked = root.querySelectorAll('.suggestion-checkbox:checked');
                         const selected = Array.from(checked).map((cb) => cb.value);
                         modal.hideModal();
-                        this.busy = true;
                         await runOperation('require', packageName, 'Install', selected);
                     },
                 },
@@ -198,7 +197,7 @@ export class SearchPanel extends LitElement {
     }
 
     renderSearchBar() {
-        const disabled = this.busy || isBusy();
+        const disabled = isBusy();
         return html`
             <div class="mb-4">
                 <div class="input-group">
@@ -309,7 +308,7 @@ export class SearchPanel extends LitElement {
     }
 
     renderRow(pkg) {
-        const disabled = this.busy || isBusy();
+        const disabled = isBusy();
         return html`
             <tr>
                 <td>

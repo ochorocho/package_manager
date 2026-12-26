@@ -10,6 +10,7 @@ import {
 } from '@typo3/package-manager/api/package-api.js';
 import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
 import { showPackageDetails } from '@typo3/package-manager/util/package-details-modal.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import { EVENTS } from '@typo3/package-manager/util/constants.js';
 
 /**
@@ -31,7 +32,6 @@ export class InstalledList extends LitElement {
         outdated: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         loadingUpdates: { type: Boolean, state: true },
-        busy: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -40,9 +40,8 @@ export class InstalledList extends LitElement {
         this.outdated = {};
         this.loading = false;
         this.loadingUpdates = false;
-        this.busy = false;
+        this._onBusyChanged = () => this.requestUpdate();
         this._onOperationCompleted = () => {
-            this.busy = false;
             this.refresh();
         };
     }
@@ -53,12 +52,14 @@ export class InstalledList extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
@@ -71,7 +72,7 @@ export class InstalledList extends LitElement {
             }
         } catch (error) {
             console.error('Failed to load installed packages:', error);
-            Notification.error(labels.get('notification.error'), labels.get('installed.load.error'));
+            Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('installed.load.error')));
         } finally {
             this.loading = false;
         }
@@ -87,19 +88,18 @@ export class InstalledList extends LitElement {
             }
         } catch (error) {
             console.error('Failed to check for updates:', error);
-            Notification.warning(labels.get('notification.warning'), labels.get('installed.updates.error'));
+            this.outdated = {};
+            Notification.warning(labels.get('installed.updates.error'), await getErrorMessage(error, ''));
         } finally {
             this.loadingUpdates = false;
         }
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
         await runOperation('update', packageName, 'Update');
     }
 
     async handleRemove(packageName) {
-        this.busy = true;
         await runOperation('remove', packageName, 'Remove');
     }
 
@@ -182,7 +182,7 @@ export class InstalledList extends LitElement {
         const outdatedInfo = this.outdated[pkg.name];
         const hasUpdate = outdatedInfo !== undefined;
         const latestVersion = outdatedInfo?.latest ?? null;
-        const disabled = this.busy || isBusy();
+        const disabled = isBusy();
         return html`
             <tr>
                 <td>

@@ -22,6 +22,7 @@ trait TemporaryProjectTrait
     {
         $this->projectPath = sys_get_temp_dir() . '/' . uniqid('package-manager-', true);
         mkdir($this->projectPath . '/public', 0777, true);
+        mkdir($this->projectPath . '/var/lock', 0777, true);
         Environment::initialize(
             new ApplicationContext('Testing'),
             true,

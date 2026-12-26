@@ -13,9 +13,12 @@ use Ochorocho\PackageManager\Dto\ComposerResult;
  */
 final readonly class OperationResult
 {
+    /**
+     * @param list<string> $packages
+     */
     public function __construct(
         public string $kind,
-        public string $package,
+        public array $packages,
         public ComposerResult $composer,
         public ?ComposerResult $extensionSetup,
         public ?ComposerResult $cacheFlush,

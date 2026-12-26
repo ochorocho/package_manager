@@ -43,6 +43,7 @@
     "scripts": {
         "ci:php:stan": "phpstan analyse --no-progress",
         "ci:php:unit": "phpunit -c phpunit.xml",
+        "ci:php:functional": "phpunit -c phpunit.functional.xml",
         "ci:php:cs": "php-cs-fixer fix --dry-run --diff",
         "fix:php:cs": "php-cs-fixer fix"
     }

@@ -16,20 +16,24 @@ readonly class ComposerResult
         public int $exitCode,
         public bool $isDryRun,
         public string $command = '',
+        public bool $timedOut = false,
     ) {}
 
-    /**
-     * @return array<string, mixed>
-     */
-    public function toArray(): array
+    public static function failure(string $message, bool $isDryRun = false): self
     {
-        return [
-            'success' => $this->success,
-            'output' => $this->output,
-            'errorOutput' => $this->errorOutput,
-            'exitCode' => $this->exitCode,
-            'isDryRun' => $this->isDryRun,
-            'command' => $this->command,
-        ];
+        return new self(success: false, output: '', errorOutput: $message, exitCode: 1, isDryRun: $isDryRun);
+    }
+
+    public static function fromProcess(ProcessResult $process, string $command, bool $isDryRun = false): self
+    {
+        return new self(
+            success: $process->success,
+            output: $process->output,
+            errorOutput: $process->errorOutput,
+            exitCode: $process->exitCode,
+            isDryRun: $isDryRun,
+            command: $command,
+            timedOut: $process->timedOut,
+        );
     }
 }

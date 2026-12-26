@@ -1,5 +1,9 @@
 import AjaxRequest from '@typo3/core/ajax/ajax-request.js';
 import { url, operationUrl } from './ajax-urls.js';
+import { isConnectionLost } from '@typo3/package-manager/util/ajax-error.js';
+
+const RESULT_POLL_MS = 3000;
+const MAX_RESULT_MISSES = 3;
 
 /**
  * Thin wrapper around the package-related AJAX endpoints.
@@ -50,9 +54,43 @@ export async function searchPackages(query, page = 1) {
 
 /**
  * POST a require/update/remove operation. `kind` matches the route key,
- * `body` is whatever the endpoint expects (package name, dryRun flag…).
+ * `body` is whatever the endpoint expects (packages, dryRun flag…).
+ *
+ * Proxies often give up after 60 seconds, but the operation keeps running.
+ * If the connection is lost, its result is fetched separately.
  */
 export async function postOperation(kind, body) {
-    const response = await new AjaxRequest(operationUrl(kind)).post(body);
-    return response.resolve();
+    const operationId = createOperationId();
+    try {
+        const response = await new AjaxRequest(operationUrl(kind)).post({ ...body, operationId });
+        return await response.resolve();
+    } catch (error) {
+        if (await isConnectionLost(error)) {
+            return waitForResult(operationId, error);
+        }
+        throw error;
+    }
+}
+
+function createOperationId() {
+    // crypto.randomUUID() is missing on sites without HTTPS
+    return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function waitForResult(operationId, originalError) {
+    let misses = 0;
+    while (misses < MAX_RESULT_MISSES) {
+        await new Promise((resolve) => setTimeout(resolve, RESULT_POLL_MS));
+        try {
+            const response = await new AjaxRequest(url('operation_result')).withQueryArguments({ operationId }).get();
+            const result = await response.resolve();
+            if (result.state === 'finished') {
+                return result.response;
+            }
+            misses = result.state === 'running' ? 0 : misses + 1;
+        } catch {
+            misses++;
+        }
+    }
+    throw originalError;
 }

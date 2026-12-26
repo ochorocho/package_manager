@@ -10,6 +10,7 @@ use Ochorocho\PackageManager\Tests\Unit\TemporaryProjectTrait;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Http\RequestFactory;
+use TYPO3\CMS\Core\Http\Response;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class ComposerBinaryLocatorTest extends UnitTestCase
@@ -56,10 +57,52 @@ final class ComposerBinaryLocatorTest extends UnitTestCase
         $this->createLocator(null)->locate();
     }
 
-    private function createLocator(?string $composerInPath): ComposerBinaryLocator
+    #[Test]
+    public function downloadedComposerIsStoredInTheBinDir(): void
+    {
+        $locator = $this->createLocator(null, $this->createResponse('<?php'), $this->createResponse(hash('sha256', '<?php') . '  composer.phar'));
+
+        self::assertSame($this->projectPath . '/vendor/bin/composer.phar', $locator->locate());
+        self::assertStringEqualsFile($this->projectPath . '/vendor/bin/composer.phar', '<?php');
+    }
+
+    /**
+     * @return \Generator<string, array{string, int, string}>
+     */
+    public static function checksumProblems(): \Generator
+    {
+        yield 'wrong checksum' => [str_repeat('0', 64), 200, 'SHA-256 verification failed'];
+        yield 'checksum not available' => ['', 404, 'HTTP 404'];
+    }
+
+    #[Test]
+    #[DataProvider('checksumProblems')]
+    public function downloadWithoutValidChecksumIsNotStored(string $checksum, int $status, string $expected): void
+    {
+        try {
+            $this->createLocator(null, $this->createResponse('<?php'), $this->createResponse($checksum, $status))->locate();
+            self::fail('The download was accepted');
+        } catch (ComposerNotFoundException $e) {
+            self::assertStringContainsString($expected, $e->getMessage());
+            self::assertFileDoesNotExist($this->projectPath . '/vendor/bin/composer.phar');
+        }
+    }
+
+    private function createResponse(string $body, int $status = 200): Response
+    {
+        $response = new Response('php://temp', $status);
+        $response->getBody()->write($body);
+        $response->getBody()->rewind();
+
+        return $response;
+    }
+
+    private function createLocator(?string $composerInPath, Response ...$responses): ComposerBinaryLocator
     {
         $requestFactory = self::createStub(RequestFactory::class);
-        $requestFactory->method('request')->willThrowException(new \RuntimeException('No network in tests'));
+        $responses === []
+            ? $requestFactory->method('request')->willThrowException(new \RuntimeException('No network in tests'))
+            : $requestFactory->method('request')->willReturnOnConsecutiveCalls(...$responses);
 
         return new class ($requestFactory, $composerInPath) extends ComposerBinaryLocator {
             public function __construct(RequestFactory $requestFactory, private readonly ?string $composerInPath)

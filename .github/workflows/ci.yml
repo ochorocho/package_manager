@@ -37,8 +37,11 @@ jobs:
       - name: PHP-CS-Fixer (dry-run + diff)
         run: ddev exec composer ci:php:cs
 
-      - name: PHPUnit
+      - name: Unit tests
         run: ddev exec composer ci:php:unit
+
+      - name: Functional tests
+        run: ddev exec composer ci:php:functional
 
   playwright:
     name: Playwright E2E

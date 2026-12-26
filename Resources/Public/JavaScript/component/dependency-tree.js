@@ -2,6 +2,7 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import Notification from '@typo3/backend/notification.js';
+import { getErrorMessage } from '@typo3/package-manager/util/ajax-error.js';
 import labels from '~labels/package_manager.module';
 import { fetchDependencyTree } from '@typo3/package-manager/api/composer-api.js';
 
@@ -46,7 +47,7 @@ export class DependencyTreePanel extends LitElement {
             }
         } catch (error) {
             console.error('Failed to load dependency tree:', error);
-            Notification.error(labels.get('notification.error'), labels.get('dependencyTree.load.error'));
+            Notification.error(labels.get('notification.error'), await getErrorMessage(error, labels.get('dependencyTree.load.error')));
         } finally {
             this.loading = false;
         }

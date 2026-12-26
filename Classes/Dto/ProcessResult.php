@@ -14,6 +14,7 @@ final readonly class ProcessResult
         public string $output,
         public string $errorOutput,
         public int $exitCode,
+        public bool $timedOut = false,
     ) {}
 
     public static function failure(string $message): self

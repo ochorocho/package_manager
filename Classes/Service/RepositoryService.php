@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\ProcessResult;
+use Ochorocho\PackageManager\Exception\OperationLockedException;
 use TYPO3\CMS\Core\Core\Environment;
 
 /**
@@ -33,6 +35,7 @@ class RepositoryService
 
     public function __construct(
         private readonly ProcessRunner $processRunner,
+        private readonly OperationLock $operationLock,
     ) {}
 
     /**
@@ -84,16 +87,9 @@ class RepositoryService
      */
     public function addRepository(string $name, string $type, string $url): ComposerResult
     {
-        $process = $this->processRunner->runComposer(['config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi'], self::COMMAND_TIMEOUT);
+        $process = $this->runConfig(['config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi']);
 
-        return new ComposerResult(
-            success: $process->success,
-            output: $process->output,
-            errorOutput: $process->errorOutput,
-            exitCode: $process->exitCode,
-            isDryRun: false,
-            command: 'composer config repositories.' . $name . ' ' . $type . ' ' . $url,
-        );
+        return ComposerResult::fromProcess($process, 'composer config repositories.' . $name . ' ' . $type . ' ' . $url);
     }
 
     /**
@@ -107,17 +103,12 @@ class RepositoryService
      */
     public function removeRepository(string $name): ComposerResult
     {
-        $process = $this->processRunner->runComposer(['config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi'], self::COMMAND_TIMEOUT);
+        $countBefore = count($this->listRepositories());
+        $process = $this->runConfig(['config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi']);
 
-        if ($process->success) {
-            return new ComposerResult(
-                success: true,
-                output: $process->output,
-                errorOutput: $process->errorOutput,
-                exitCode: 0,
-                isDryRun: false,
-                command: 'composer config --unset repositories.' . $name,
-            );
+        // Composer also succeeds if it doesn't find an entry without a name
+        if ($process->success && count($this->listRepositories()) < $countBefore) {
+            return ComposerResult::fromProcess($process, 'composer config --unset repositories.' . $name);
         }
 
         // Fallback: manually rewrite composer.json for array-form entries.
@@ -133,65 +124,47 @@ class RepositoryService
             );
         }
 
-        return new ComposerResult(
-            success: false,
-            output: $process->output,
-            errorOutput: $process->errorOutput,
-            exitCode: $process->exitCode,
-            isDryRun: false,
-            command: 'composer config --unset repositories.' . $name,
-        );
+        return ComposerResult::fromProcess($process, 'composer config --unset repositories.' . $name);
     }
 
     /**
      * Remove any repository entry matching the given name from composer.json.
      *
-     * Handles both the keyed object form ({"my-repo": {...}}) and the array
-     * form with a "name" field ([{"name": "my-repo", ...}]).
+     * Handles the keyed object form ({"my-repo": {...}}), the array form with
+     * a "name" field ([{"name": "my-repo", ...}]) and entries without a name,
+     * which are listed with their position.
      *
      * @return int number of entries removed
      */
     private function removeRepositoryFromComposerJson(string $name): int
     {
         $composerJsonPath = Environment::getProjectPath() . '/composer.json';
-        if (!file_exists($composerJsonPath)) {
-            return 0;
-        }
-        $content = file_get_contents($composerJsonPath);
-        if ($content === false) {
-            return 0;
-        }
-        $data = json_decode($content, true);
-        if (!is_array($data) || !isset($data['repositories']) || !is_array($data['repositories'])) {
+        $content = is_file($composerJsonPath) ? file_get_contents($composerJsonPath) : false;
+        // Objects stay objects: an empty {} must not become []
+        $data = $content !== false ? json_decode($content) : null;
+        if (!$data instanceof \stdClass || !isset($data->repositories)) {
             return 0;
         }
 
-        $originalCount = count($data['repositories']);
-        $filtered = [];
-        foreach ($data['repositories'] as $key => $repo) {
-            $matchesByKey = is_string($key) && $key === $name;
-            $matchesByField = is_array($repo) && isset($repo['name']) && $repo['name'] === $name;
-            if ($matchesByKey || $matchesByField) {
-                continue;
-            }
-            if (is_string($key)) {
-                $filtered[$key] = $repo;
-            } else {
-                $filtered[] = $repo;
-            }
-        }
-
-        $removed = $originalCount - count($filtered);
+        $isList = is_array($data->repositories);
+        $repositories = (array)$data->repositories;
+        $filtered = array_filter(
+            $repositories,
+            static fn(mixed $repository, int|string $key): bool =>
+                (string)($repository->name ?? $key) !== $name,
+            ARRAY_FILTER_USE_BOTH
+        );
+        $removed = count($repositories) - count($filtered);
         if ($removed === 0) {
             return 0;
         }
 
-        $data['repositories'] = $filtered;
-        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($json === false) {
+        $data->repositories = $isList ? array_values($filtered) : (object)$filtered;
+        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        if (file_put_contents($composerJsonPath, $json . "\n") === false) {
             return 0;
         }
-        file_put_contents($composerJsonPath, $json . "\n");
+
         return $removed;
     }
 
@@ -297,13 +270,7 @@ class RepositoryService
                 }
                 break;
             default:
-                return new ComposerResult(
-                    success: false,
-                    output: '',
-                    errorOutput: 'Unknown auth type: ' . $type,
-                    exitCode: 1,
-                    isDryRun: false,
-                );
+                return ComposerResult::failure('Unknown auth type: ' . $type);
         }
 
         $args[] = '--no-interaction';
@@ -312,16 +279,9 @@ class RepositoryService
         // Build display command — mask credentials
         $displayCommand = 'composer config ' . $type . '.' . $host . ' ***';
 
-        $process = $this->processRunner->runComposer($args, self::COMMAND_TIMEOUT);
+        $process = $this->runConfig($args);
 
-        return new ComposerResult(
-            success: $process->success,
-            output: $process->output,
-            errorOutput: $process->errorOutput,
-            exitCode: $process->exitCode,
-            isDryRun: false,
-            command: $displayCommand,
-        );
+        return ComposerResult::fromProcess($process, $displayCommand);
     }
 
     /**
@@ -331,25 +291,26 @@ class RepositoryService
     {
         $configKey = $this->resolveAuthConfigKey($type);
         if ($configKey === null) {
-            return new ComposerResult(
-                success: false,
-                output: '',
-                errorOutput: 'Unknown auth type: ' . $type,
-                exitCode: 1,
-                isDryRun: false,
-            );
+            return ComposerResult::failure('Unknown auth type: ' . $type);
         }
 
-        $process = $this->processRunner->runComposer(['config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi'], self::COMMAND_TIMEOUT);
+        $process = $this->runConfig(['config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi']);
 
-        return new ComposerResult(
-            success: $process->success,
-            output: $process->output,
-            errorOutput: $process->errorOutput,
-            exitCode: $process->exitCode,
-            isDryRun: false,
-            command: 'composer config --unset ' . $configKey . '.' . $host,
-        );
+        return ComposerResult::fromProcess($process, 'composer config --unset ' . $configKey . '.' . $host);
+    }
+
+    /**
+     * @param list<string> $arguments
+     */
+    private function runConfig(array $arguments): ProcessResult
+    {
+        try {
+            return $this->operationLock->run(
+                fn(): ProcessResult => $this->processRunner->runComposer($arguments, self::COMMAND_TIMEOUT)
+            );
+        } catch (OperationLockedException $e) {
+            return ProcessResult::failure($e->getMessage());
+        }
     }
 
     /**

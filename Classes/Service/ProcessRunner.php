@@ -9,6 +9,7 @@ use Ochorocho\PackageManager\Dto\ProcessResult;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use Ochorocho\PackageManager\Exception\PhpBinaryException;
 use Ochorocho\PhpCliDetector\CgiRuntime;
+use Symfony\Component\Process\Exception\ProcessTimedOutException;
 use Symfony\Component\Process\Process;
 use TYPO3\CMS\Core\Core\Environment;
 
@@ -58,10 +59,7 @@ class ProcessRunner
             return $this->runWithCgi($php, $script, $arguments, $timeout);
         }
 
-        $process = $this->createProcess([$php->path, $script, ...$arguments], $timeout);
-        $process->run();
-
-        return $this->createResult($process, $process->getOutput());
+        return $this->execute([$php->path, $script, ...$arguments], $timeout);
     }
 
     /**
@@ -71,36 +69,51 @@ class ProcessRunner
     {
         $wrapper = CgiRuntime::createWrapperScript($script, [$script, ...$arguments]);
         try {
-            $process = $this->createProcess(CgiRuntime::buildCommand($php->path, $wrapper), $timeout);
-            $process->run();
+            $result = $this->execute(CgiRuntime::buildCommand($php->path, $wrapper), $timeout);
         } finally {
             // Contains the arguments, which can include credentials
             @unlink($wrapper);
         }
 
-        return $this->createResult($process, CgiRuntime::stripHeaders($process->getOutput()));
+        return new ProcessResult(
+            $result->success,
+            CgiRuntime::stripHeaders($result->output),
+            $result->errorOutput,
+            $result->exitCode,
+            $result->timedOut
+        );
     }
 
     /**
      * @param list<string> $command
      */
-    private function createProcess(array $command, int $timeout): Process
+    private function execute(array $command, int $timeout): ProcessResult
     {
         $environment = ['NO_COLOR' => '1'] + CgiRuntime::getCleanEnvironment();
         if (getenv('COMPOSER_HOME') === false) {
             $environment['COMPOSER_HOME'] = Environment::getVarPath() . '/composer';
         }
+        // The process has its own limit, PHP must not stop before it
+        @set_time_limit(0);
 
-        return new Process($command, Environment::getProjectPath(), $environment, null, $timeout);
-    }
+        $process = new Process($command, Environment::getProjectPath(), $environment, null, $timeout);
+        $timedOut = false;
+        try {
+            $process->run();
+        } catch (ProcessTimedOutException) {
+            $timedOut = true;
+        }
+        $errorOutput = $process->getErrorOutput();
+        if ($timedOut) {
+            $errorOutput .= sprintf("\nStopped after %d seconds, the time limit for this command.", $timeout);
+        }
 
-    private function createResult(Process $process, string $output): ProcessResult
-    {
         return new ProcessResult(
-            success: $process->isSuccessful(),
-            output: $output,
-            errorOutput: $process->getErrorOutput(),
+            success: !$timedOut && $process->isSuccessful(),
+            output: $process->getOutput(),
+            errorOutput: ltrim($errorOutput),
             exitCode: $process->getExitCode() ?? 1,
+            timedOut: $timedOut,
         );
     }
 }

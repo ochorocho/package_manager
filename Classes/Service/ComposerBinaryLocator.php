@@ -120,18 +120,19 @@ class ComposerBinaryLocator
                 'timeout' => 30,
             ]);
 
-            if ($sha256Response->getStatusCode() === 200) {
-                $sha256Content = trim($sha256Response->getBody()->getContents());
-                // Format is "sha256hash  filename" - extract just the hash
-                $expectedHash = explode(' ', $sha256Content)[0];
-                $actualHash = hash('sha256', $pharContent);
-
-                if ($expectedHash !== $actualHash) {
-                    throw new ComposerNotFoundException(
-                        'SHA-256 verification failed for downloaded composer.phar',
-                        1700000002
-                    );
-                }
+            if ($sha256Response->getStatusCode() !== 200) {
+                throw new ComposerNotFoundException(
+                    'Failed to download the checksum of composer.phar: HTTP ' . $sha256Response->getStatusCode(),
+                    1798300806
+                );
+            }
+            // Format is "sha256hash  filename"
+            $expectedHash = explode(' ', trim($sha256Response->getBody()->getContents()))[0];
+            if (!hash_equals($expectedHash, hash('sha256', $pharContent))) {
+                throw new ComposerNotFoundException(
+                    'SHA-256 verification failed for downloaded composer.phar',
+                    1700000002
+                );
             }
 
             // Write the file
