@@ -20,6 +20,7 @@ use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
+use Ochorocho\PackageManager\Service\ComposerDownloader;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
@@ -58,6 +59,7 @@ class PackageManagerAjaxController
         private readonly BackgroundOperationService $operationService,
         private readonly PhpBinaryProvider $phpBinaryProvider,
         private readonly ComposerBinaryProvider $composerBinaryProvider,
+        private readonly ComposerDownloader $composerDownloader,
         private readonly ComposerOutputParser $outputParser,
         private readonly OperationLock $operationLock,
         private readonly Labels $labels,
@@ -318,8 +320,12 @@ class PackageManagerAjaxController
     {
         $input = RequestInput::fromBody($request->getParsedBody());
         $kind = $input->getString('kind');
-        if (!in_array($kind, ['install', 'reinstall', 'dump-autoload', 'clear-cache', 'bump'], true)) {
+        if (!in_array($kind, ['install', 'reinstall', 'dump-autoload', 'clear-cache', 'bump', 'self-update'], true)) {
             return $this->errorResponse($this->labels->get('error.unknownOperation'), 400);
+        }
+
+        if ($kind === 'self-update' && !$this->composerBinaryProvider->isDownloaded()) {
+            return $this->errorResponse($this->labels->get('error.composerNotDownloaded'), 400);
         }
 
         $packages = $kind === 'reinstall' ? $input->getStringList('packages') : [];
@@ -366,7 +372,7 @@ class PackageManagerAjaxController
     }
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump'|'self-update' $kind
      * @param list<string> $packages
      */
     private function startOperation(string $kind, array $packages, bool $dryRun, OperationOptions $options): JsonResponse
@@ -505,6 +511,7 @@ class PackageManagerAjaxController
 
         $info = [
             'composerAvailable' => $composerAvailable,
+            'downloadPath' => $composerAvailable ? '' : $this->composerBinaryProvider->getDownloadPath(),
             'phpVersion' => PHP_VERSION,
             'phpBinary' => $phpBinary->toArray(),
             'protectedPackages' => $this->protectionService->getProtectedPackages(),
@@ -522,6 +529,24 @@ class PackageManagerAjaxController
             'status' => 'ok',
             'info' => $info,
         ]);
+    }
+
+    /**
+     * Download composer.phar if there is no Composer
+     */
+    public function downloadComposer(ServerRequestInterface $request): ResponseInterface
+    {
+        if (!RequestInput::fromBody($request->getParsedBody())->getBool('confirmed')) {
+            return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
+        }
+        if ($this->composerBinaryProvider->isAvailable()) {
+            return $this->errorResponse($this->labels->get('error.composerAvailable'), 409);
+        }
+
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            'path' => $this->operationLock->run($this->composerDownloader->download(...)),
+        ]));
     }
 
     /**

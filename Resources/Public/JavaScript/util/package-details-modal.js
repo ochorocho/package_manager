@@ -5,29 +5,8 @@ import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { mountPackageTools } from '@ochorocho/package-manager/modal/package-tools.js';
+import { formatDate } from '@ochorocho/package-manager/util/format.js';
 import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
-
-/**
- * Language of the backend user, provided by the module template.
- */
-function backendLocale() {
-    return document.querySelector('typo3-package-manager')?.getAttribute('locale') || undefined;
-}
-
-function formatDate(isoDate) {
-    if (!isoDate) {
-        return '-';
-    }
-    try {
-        return new Date(isoDate).toLocaleDateString(backendLocale(), {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-        });
-    } catch {
-        return isoDate.split('T')[0] || isoDate;
-    }
-}
 
 /**
  * Fetch the package metadata for `packageName` and open a modal with the

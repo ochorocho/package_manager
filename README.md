@@ -12,8 +12,9 @@ It also manages the Composer repositories of the project and their credentials.
 Composer 2.9 or newer is recommended. Older versions lack some options, such as
 updating to patch versions only (2.8), and the module says so when they are used.
 
-Composer is used from `PATH` or the project. If there is none, the module
-downloads `composer.phar` and verifies its checksum.
+Composer is used from `PATH` or the project. If there is none, *Composer Info*
+offers to download `composer.phar` into the `bin-dir` of the project. The module
+verifies its signature, and can update the file later.
 
 ## Installation
 
@@ -77,6 +78,7 @@ nothing is sent there.
 | Raise minimum versions | *Composer Info*     | `composer bump`           |
 | Run diagnosis          | *Composer Info*     | `composer diagnose`       |
 | Show licenses          | *Composer Info*     | `composer licenses`, `composer fund` |
+| Update Composer        | *Composer Info* (only if the module downloaded Composer) | `composer self-update` |
 | Reinstall package      | Details of a package | `composer reinstall`     |
 
 *Composer Info* also shows whether PHP on the command line meets the requirements

@@ -84,6 +84,35 @@ test.describe('Package Manager maintenance', () => {
             .toContainText('ext-nope is missing, vendor/package requires *', { timeout: 60000 });
     });
 
+    test('Composer is only downloaded after a confirmation that names the path', async ({ backend, page }) => {
+        const path = '/var/www/html/vendor/bin/composer.phar';
+        let isDownloaded = false;
+        await page.route(/package-manager\/composer-info/, async (route) => {
+            const response = await route.fetch();
+            const data = await response.json();
+            if (!isDownloaded) {
+                data.info = { ...data.info, composerAvailable: false, downloadPath: path, binaryInfo: undefined, diagnostics: undefined };
+            } else {
+                data.info.binaryInfo.isDownloaded = true;
+            }
+            await route.fulfill({ response, json: data });
+        });
+        await page.route(/package-manager\/download-composer/, async (route) => {
+            isDownloaded = true;
+            await route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ok', path }) });
+        });
+        await backend.openPackageManager();
+        const panel = backend.contentFrame.locator('typo3-package-manager-composer-info');
+        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+        await panel.getByRole('button', { name: 'Download Composer' }).click({ timeout: 60000 });
+        await expect(backend.modal.locator).toContainText(path);
+        expect(isDownloaded).toBe(false);
+        await backend.modal.locator.locator('button[name="download"]').click();
+
+        await expect(panel.getByRole('button', { name: 'Update Composer' })).toBeVisible({ timeout: 60000 });
+        await expect(panel).toContainText(/\d{4} \(.+\)/);
+    });
+
     test('Reinstalling a package needs a confirmation', async ({ backend }) => {
         await backend.openPackageManager();
         await backend.contentFrame.getByRole('button', { name: 'Show details of b13/container' }).click();

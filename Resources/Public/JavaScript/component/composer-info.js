@@ -1,12 +1,15 @@
 import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
-import { fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
+import { downloadComposer, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
 import '@ochorocho/package-manager/component/composer-maintenance.js';
 import '@ochorocho/package-manager/component/licenses.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { formatAge, formatDate } from '@ochorocho/package-manager/util/format.js';
+import { isBusy, runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
+import { openFormModal } from '@ochorocho/package-manager/modal/form-modal.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -22,6 +25,7 @@ export class ComposerInfoPanel extends LitElement {
         info: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
+        busy: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -29,7 +33,11 @@ export class ComposerInfoPanel extends LitElement {
         this.info = null;
         this.loading = false;
         this.error = null;
+        this.busy = isBusy();
         this._onOperationCompleted = () => this.refresh();
+        this._onBusyChanged = () => {
+            this.busy = isBusy();
+        };
     }
 
     createRenderRoot() {
@@ -39,12 +47,14 @@ export class ComposerInfoPanel extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     async refresh() {
@@ -112,7 +122,17 @@ export class ComposerInfoPanel extends LitElement {
                             </dd>
                             ${binary.version ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.version')}</dt>
-                                <dd class="col-sm-7"><code>${binary.version}</code></dd>
+                                <dd class="col-sm-7">
+                                    <code>${binary.version}</code>
+                                    ${binary.isDownloaded ? html`
+                                        <button type="button" class="btn btn-default btn-sm ms-2" name="self-update" ?disabled=${this.busy}
+                                            @click=${() => runOperation('self-update', [], { displayName: 'composer.phar' })}>${labels.get('composerInfo.binary.update.button')}</button>
+                                    ` : nothing}
+                                </dd>
+                            ` : nothing}
+                            ${binary.releasedAt ? html`
+                                <dt class="col-sm-5">${labels.get('composerInfo.binary.released')}</dt>
+                                <dd class="col-sm-7">${formatDate(binary.releasedAt)} (${formatAge(binary.releasedAt)})</dd>
                             ` : nothing}
                             ${binary.binaryPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.path')}</dt>
@@ -134,10 +154,33 @@ export class ComposerInfoPanel extends LitElement {
                                 <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.projectPath}</code></dd>
                             ` : nothing}
                         </dl>
+                        ${info.composerAvailable ? nothing : html`
+                            <p class="mt-3">${labels.get('composerInfo.binary.download.hint')}</p>
+                            <button type="button" class="btn btn-primary" name="download-composer" ?disabled=${this.busy}
+                                @click=${() => this.confirmDownload(info.downloadPath)}>${labels.get('composerInfo.binary.download.button')}</button>
+                        `}
                     </div>
                 </div>
             </div>
         `;
+    }
+
+    confirmDownload(path) {
+        openFormModal({
+            title: labels.get('composerInfo.binary.download.button'),
+            submit: { text: labels.get('composerInfo.binary.download.button'), btnClass: 'btn-primary', name: 'download' },
+            template: () => html`
+                <p>${labels.get('composerInfo.binary.download.confirm')}</p>
+                <p class="mb-0"><code class="text-break">${path}</code></p>
+            `,
+            send: downloadComposer,
+            success: () => labels.get('composerInfo.binary.download.success'),
+            failure: labels.get('composerInfo.binary.download.error'),
+            // All tabs failed to load their data without Composer.
+            onSuccess: () => document.dispatchEvent(new CustomEvent(EVENTS.OPERATION_COMPLETED, {
+                detail: { success: true, kind: 'download-composer' },
+            })),
+        });
     }
 
     renderPhpBinary(phpBinary) {

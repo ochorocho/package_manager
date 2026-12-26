@@ -50,6 +50,8 @@ class ComposerService
      *     binaryPath: string,
      *     resolutionMethod: string,
      *     version: string,
+     *     releasedAt: string,
+     *     isDownloaded: bool,
      *     fullVersionOutput: string,
      *     composerHome: string,
      *     projectPath: string,
@@ -65,6 +67,8 @@ class ComposerService
             'binaryPath' => $this->binaryProvider->getPath(),
             'resolutionMethod' => $this->binaryProvider->getResolutionMethod(),
             'version' => $version,
+            'releasedAt' => preg_match('/ (\d{4}-\d{2}-\d{2}) \d{2}:\d{2}/', $versionOutput, $matches) === 1 ? $matches[1] : '',
+            'isDownloaded' => $this->binaryProvider->isDownloaded(),
             'fullVersionOutput' => $versionOutput,
             'composerHome' => $this->getComposerHome(),
             'projectPath' => Environment::getProjectPath(),
@@ -512,6 +516,14 @@ class ComposerService
     public function clearComposerCache(): ComposerResult
     {
         return $this->executeComposerCommand(['clear-cache'], false);
+    }
+
+    /**
+     * Update a composer.phar that this module downloaded. Composer verifies the signature.
+     */
+    public function updateComposer(): ComposerResult
+    {
+        return $this->executeComposerCommand(['self-update', '--2'], false);
     }
 
     /**
