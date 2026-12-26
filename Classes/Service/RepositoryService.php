@@ -17,18 +17,15 @@ class RepositoryService
 {
     private const COMMAND_TIMEOUT = 30;
 
-    /**
-     * Map of auth config keys to human-readable labels
-     */
-    private const AUTH_TYPE_LABELS = [
-        'http-basic' => 'HTTP Basic',
-        'bearer' => 'Bearer Token',
-        'github-oauth' => 'GitHub OAuth',
-        'gitlab-token' => 'GitLab Token',
-        'gitlab-oauth' => 'GitLab OAuth',
-        'bitbucket-oauth' => 'Bitbucket OAuth',
-        'forgejo-token' => 'Forgejo Token',
-        'custom-headers' => 'Custom Header',
+    private const AUTH_TYPES = [
+        'http-basic',
+        'bearer',
+        'github-oauth',
+        'gitlab-token',
+        'gitlab-oauth',
+        'bitbucket-oauth',
+        'forgejo-token',
+        'custom-headers',
     ];
 
     public function __construct(
@@ -85,7 +82,7 @@ class RepositoryService
     public function addRepository(string $name, string $type, string $url): ComposerResult
     {
         $cliResult = $this->composerService->runComposer(
-            ['config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi'],
+            ['config', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name, $type, $url],
             self::COMMAND_TIMEOUT
         );
 
@@ -111,7 +108,7 @@ class RepositoryService
     public function removeRepository(string $name): ComposerResult
     {
         $cliResult = $this->composerService->runComposer(
-            ['config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi'],
+            ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
             self::COMMAND_TIMEOUT
         );
 
@@ -228,12 +225,12 @@ class RepositoryService
 
         $authEntries = [];
 
-        foreach (self::AUTH_TYPE_LABELS as $key => $label) {
+        foreach (self::AUTH_TYPES as $key) {
             if (isset($data[$key]) && is_array($data[$key])) {
                 foreach (array_keys($data[$key]) as $host) {
                     $authEntries[] = [
                         'host' => (string)$host,
-                        'type' => $label,
+                        'type' => $key,
                     ];
                 }
             }
@@ -252,7 +249,8 @@ class RepositoryService
      */
     public function setAuth(string $type, string $host, array $credentials): ComposerResult
     {
-        $args = ['config'];
+        // "--": a password may start with a dash and is not an option.
+        $args = ['config', '--no-interaction', '--no-ansi', '--'];
 
         switch ($type) {
             case 'http-basic':
@@ -312,9 +310,6 @@ class RepositoryService
                 );
         }
 
-        $args[] = '--no-interaction';
-        $args[] = '--no-ansi';
-
         // Build display command — mask credentials
         $displayCommand = 'composer config ' . $type . '.' . $host . ' ***';
 
@@ -338,8 +333,7 @@ class RepositoryService
      */
     public function removeAuth(string $type, string $host): ComposerResult
     {
-        $configKey = $this->resolveAuthConfigKey($type);
-        if ($configKey === null) {
+        if (!in_array($type, self::AUTH_TYPES, true)) {
             return new ComposerResult(
                 success: false,
                 output: '',
@@ -350,7 +344,7 @@ class RepositoryService
         }
 
         $cliResult = $this->composerService->runComposer(
-            ['config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi'],
+            ['config', '--unset', '--no-interaction', '--no-ansi', '--', $type . '.' . $host],
             self::COMMAND_TIMEOUT
         );
 
@@ -360,22 +354,8 @@ class RepositoryService
             errorOutput: $cliResult->errorOutput,
             exitCode: $cliResult->exitCode,
             isDryRun: false,
-            command: 'composer config --unset ' . $configKey . '.' . $host,
+            command: 'composer config --unset ' . $type . '.' . $host,
         );
-    }
-
-    /**
-     * Resolve a display type label or raw key to the composer config key
-     */
-    private function resolveAuthConfigKey(string $displayType): ?string
-    {
-        // Accept both raw keys and display labels
-        if (isset(self::AUTH_TYPE_LABELS[$displayType])) {
-            return $displayType;
-        }
-
-        $flipped = array_flip(self::AUTH_TYPE_LABELS);
-        return $flipped[$displayType] ?? null;
     }
 
     /**

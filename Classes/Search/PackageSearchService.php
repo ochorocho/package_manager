@@ -21,6 +21,8 @@ use TYPO3\CMS\Core\Http\RequestFactory;
  */
 class PackageSearchService
 {
+    private const EXTENSION_TYPE = 'typo3-cms-extension';
+
     public function __construct(
         private readonly PackagistService $packagistService,
         private readonly RepositoryService $repositoryService,
@@ -39,7 +41,7 @@ class PackageSearchService
      *   sources: list<array{identifier: string, label: string, type: string, count: int}>
      * }
      */
-    public function search(string $query, int $page = 1): array
+    public function search(string $query, int $page = 1, bool $extensionsOnly = false): array
     {
         // Build providers from configured repositories
         $providers = $this->createProviders();
@@ -50,6 +52,13 @@ class PackageSearchService
         foreach ($providers as $provider) {
             try {
                 $results = $provider->search($query);
+                if ($extensionsOnly) {
+                    // Some repositories don't provide the type, keep those packages.
+                    $results = array_values(array_filter(
+                        $results,
+                        static fn(PackageInfo $package): bool => in_array($package->type, ['', self::EXTENSION_TYPE], true)
+                    ));
+                }
                 if ($results !== []) {
                     array_push($localResults, ...$results);
                     $sources[] = [
@@ -68,7 +77,7 @@ class PackageSearchService
         }
 
         // Search Packagist (paginated)
-        $packagistResults = $this->packagistService->search($query, $page);
+        $packagistResults = $this->packagistService->search($query, $page, $extensionsOnly ? self::EXTENSION_TYPE : '');
 
         if ($packagistResults['total'] > 0) {
             $sources[] = [
@@ -130,13 +139,10 @@ class PackageSearchService
                     $url,
                     Environment::getProjectPath(),
                     $this->cache,
-                    $this->logger,
                 ),
                 'vcs' => new VcsRepoSearchProvider(
                     $name,
                     $url,
-                    $this->cache,
-                    $this->logger,
                 ),
                 default => null,
             };

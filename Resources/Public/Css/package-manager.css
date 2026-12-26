@@ -43,17 +43,35 @@
     overflow-y: auto;
 }
 
-.pm-truncate-300 {
-    max-width: 300px;
+.pm-filter {
+    max-width: 20rem;
 }
 
-.pm-truncate-400 {
-    max-width: 400px;
+.pm-tree-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+    padding-block: 0.25rem;
+}
+
+.pm-tree-group {
+    margin-inline-start: 1.5rem;
 }
 
 .pm-tree-spacer {
     width: 16px;
     display: inline-block;
+}
+
+/* The treeitem has the focus, but only its own row should show it. */
+.pm-tree-node:focus-visible {
+    outline: none;
+}
+
+.pm-tree-node:focus-visible > .pm-tree-row {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
 }
 
 .pm-bordered {

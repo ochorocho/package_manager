@@ -40,9 +40,9 @@ class PackagistService
      *     totalPages: int
      * }
      */
-    public function search(string $query, int $page = 1): array
+    public function search(string $query, int $page = 1, string $type = ''): array
     {
-        $cacheKey = $this->buildCacheKey('search', $query, (string)$page);
+        $cacheKey = $this->buildCacheKey('search', $query, (string)$page, $type);
 
         // Check cache first
         $cached = $this->cache->get($cacheKey);
@@ -55,6 +55,9 @@ class PackagistService
             'per_page' => self::PER_PAGE,
             'page' => max(1, $page),
         ];
+        if ($type !== '') {
+            $params['type'] = $type;
+        }
 
         $url = self::PACKAGIST_SEARCH_URL . '?' . http_build_query($params);
 

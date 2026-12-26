@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
-use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
 /**
@@ -24,7 +23,6 @@ class PathRepoSearchProvider implements PackageSearchProviderInterface
         private readonly string $pathPattern,
         private readonly string $projectPath,
         private readonly FrontendInterface $cache,
-        private readonly LoggerInterface $logger,
     ) {}
 
     public function getIdentifier(): string
@@ -106,7 +104,7 @@ class PathRepoSearchProvider implements PackageSearchProviderInterface
             }
 
             $data = json_decode($content, true);
-            if (!is_array($data) || empty($data['name'])) {
+            if (!is_array($data) || ($data['name'] ?? '') === '') {
                 continue;
             }
 

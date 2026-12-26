@@ -5,9 +5,19 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Controller;
 
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
+use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Dto\PackageName;
+use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
+use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Search\PackageSearchService;
+use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
+use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\Labels;
+use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
@@ -29,7 +39,7 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 #[AsController]
 class PackageManagerAjaxController
 {
-    private const PACKAGE_NAME_PATTERN = '/^[a-z0-9]([_.-]?[a-z0-9]+)*\/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$/';
+    private const REPOSITORY_TYPES = ['vcs', 'composer', 'path', 'artifact'];
 
     public function __construct(
         private readonly ComposerService $composerService,
@@ -39,6 +49,10 @@ class PackageManagerAjaxController
         private readonly PackageSearchService $packageSearchService,
         private readonly PackageOperationOrchestrator $operationOrchestrator,
         private readonly PhpBinaryProvider $phpBinaryProvider,
+        private readonly ComposerBinaryProvider $composerBinaryProvider,
+        private readonly ComposerOutputParser $outputParser,
+        private readonly OperationLock $operationLock,
+        private readonly Labels $labels,
     ) {}
 
     /**
@@ -80,13 +94,12 @@ class PackageManagerAjaxController
      */
     public function getOutdatedPackages(ServerRequestInterface $request): ResponseInterface
     {
-        $force = ($request->getQueryParams()['force'] ?? '') === '1';
-        $outdated = $this->composerService->getOutdatedPackagesCached($force);
+        $force = RequestInput::fromQuery($request)->getBool('force');
 
-        return new JsonResponse([
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
             'status' => 'ok',
-            'outdated' => $outdated,
-        ]);
+            'outdated' => $this->composerService->getOutdatedPackagesCached($force),
+        ]));
     }
 
     /**
@@ -96,36 +109,23 @@ class PackageManagerAjaxController
      */
     public function getPackageInfo(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $packageName = trim((string)($queryParams['package'] ?? ''));
-
-        if (empty($packageName)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Package name is required',
-            ], 400);
+        $packageName = RequestInput::fromQuery($request)->getString('package');
+        if (!PackageName::isValid($packageName)) {
+            return $this->invalidPackageNameResponse();
+        }
+        if (!isset($this->composerService->getInstalledPackages()[$packageName])) {
+            return $this->errorResponse($this->labels->get('error.notInstalled', $packageName), 404);
         }
 
-        // Get local composer info
-        $info = $this->composerService->getPackageInfo($packageName);
+        return $this->respond(function () use ($packageName): JsonResponse {
+            $info = $this->composerService->getPackageInfo($packageName);
+            $info['availableVersions'] = $this->packagistService->getPackageVersions($packageName);
 
-        if (empty($info)) {
             return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Package not found or could not retrieve info',
-            ], 404);
-        }
-
-        // Get available versions from Packagist
-        $availableVersions = $this->packagistService->getPackageVersions($packageName);
-
-        // Add available versions to info
-        $info['availableVersions'] = $availableVersions;
-
-        return new JsonResponse([
-            'status' => 'ok',
-            'info' => $info,
-        ]);
+                'status' => 'ok',
+                'info' => $info,
+            ]);
+        });
     }
 
     /**
@@ -133,11 +133,11 @@ class PackageManagerAjaxController
      */
     public function searchPackages(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $query = trim((string)($queryParams['q'] ?? ''));
-        $page = max(1, (int)($queryParams['page'] ?? 1));
+        $input = RequestInput::fromQuery($request);
+        $query = $input->getString('q');
+        $page = max(1, (int)$input->getString('page', '1'));
 
-        if (empty($query)) {
+        if ($query === '') {
             return new JsonResponse([
                 'status' => 'ok',
                 'packages' => [],
@@ -150,44 +150,19 @@ class PackageManagerAjaxController
             ]);
         }
 
-        $searchResult = $this->packageSearchService->search($query, $page);
-
-        // Get installed packages to mark as installed
+        $searchResult = $this->packageSearchService->search($query, $page, $input->getBool('extensionsOnly'));
         $installed = $this->composerService->getInstalledPackages();
-
-        // Enrich local results with installation status
-        $localPackages = [];
-        foreach ($searchResult['localResults'] as $packageInfo) {
-            $isInstalled = isset($installed[$packageInfo->name]);
-            $installedVersion = $isInstalled ? ($installed[$packageInfo->name]['version'] ?? '') : '';
-            $isProtected = $this->protectionService->isProtected($packageInfo->name);
-
-            $localPackages[] = $packageInfo
-                ->withInstallationStatus($isInstalled, $installedVersion, false, $isProtected)
-                ->toArray();
-        }
-
-        // Enrich Packagist results with installation status
-        $packagistPackages = [];
-        foreach ($searchResult['packagistResults']['packages'] as $packageInfo) {
-            $isInstalled = isset($installed[$packageInfo->name]);
-            $installedVersion = $isInstalled ? ($installed[$packageInfo->name]['version'] ?? '') : '';
-            $isProtected = $this->protectionService->isProtected($packageInfo->name);
-
-            $packagistPackages[] = $packageInfo
-                ->withInstallationStatus($isInstalled, $installedVersion, false, $isProtected)
-                ->toArray();
-        }
+        $packagist = $searchResult['packagistResults'];
 
         return new JsonResponse([
             'status' => 'ok',
-            'packages' => $packagistPackages,
-            'localResults' => $localPackages,
+            'packages' => $this->addInstallationStatus($packagist['packages'], $installed),
+            'localResults' => $this->addInstallationStatus($searchResult['localResults'], $installed),
             'sources' => $searchResult['sources'],
-            'total' => $searchResult['packagistResults']['total'],
-            'page' => $searchResult['packagistResults']['page'],
-            'perPage' => $searchResult['packagistResults']['perPage'],
-            'totalPages' => $searchResult['packagistResults']['totalPages'],
+            'total' => $packagist['total'],
+            'page' => $packagist['page'],
+            'perPage' => $packagist['perPage'],
+            'totalPages' => $packagist['totalPages'],
         ]);
     }
 
@@ -203,21 +178,7 @@ class PackageManagerAjaxController
      */
     public function requirePackage(ServerRequestInterface $request): ResponseInterface
     {
-        $input = RequestInput::fromBody($request->getParsedBody());
-        $packageName = $input->getString('package');
-
-        if ($packageName === '') {
-            return $this->errorResponse('Package name is required', 400);
-        }
-        if (!preg_match(self::PACKAGE_NAME_PATTERN, $packageName)) {
-            return $this->errorResponse('Invalid package name format. Expected format: vendor/package-name', 400);
-        }
-        if (($error = $this->validateConfirmation($input, 'installation')) !== null) {
-            return $error;
-        }
-
-        $result = $this->operationOrchestrator->execute('require', $packageName, $input->getBool('dryRun', true));
-        return $this->operationResponse($result);
+        return $this->handleOperation($request, 'require');
     }
 
     /**
@@ -232,18 +193,7 @@ class PackageManagerAjaxController
      */
     public function updatePackage(ServerRequestInterface $request): ResponseInterface
     {
-        $input = RequestInput::fromBody($request->getParsedBody());
-        $packageName = $input->getString('package');
-
-        if ($packageName === '') {
-            return $this->errorResponse('Package name is required', 400);
-        }
-        if (($error = $this->validateConfirmation($input, 'update')) !== null) {
-            return $error;
-        }
-
-        $result = $this->operationOrchestrator->execute('update', $packageName, $input->getBool('dryRun', true));
-        return $this->operationResponse($result);
+        return $this->handleOperation($request, 'update');
     }
 
     /**
@@ -257,28 +207,75 @@ class PackageManagerAjaxController
      */
     public function removePackage(ServerRequestInterface $request): ResponseInterface
     {
+        return $this->handleOperation($request, 'remove');
+    }
+
+    /**
+     * @param 'require'|'update'|'remove' $kind
+     */
+    private function handleOperation(ServerRequestInterface $request, string $kind): ResponseInterface
+    {
         $input = RequestInput::fromBody($request->getParsedBody());
-        $packageName = $input->getString('package');
+        $packages = $input->getStringList('packages');
+        $dryRun = $input->getBool('dryRun', true);
 
-        if ($packageName === '') {
-            return $this->errorResponse('Package name is required', 400);
+        if ($packages === []) {
+            return $this->errorResponse($this->labels->get('error.packageRequired'), 400);
         }
-        if ($this->protectionService->isProtected($packageName)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => sprintf(
-                    'Package "%s" is protected and cannot be removed. Protected packages are critical for system stability.',
-                    $packageName
-                ),
-                'protected' => true,
-            ], 403);
+        foreach ($packages as $package) {
+            if (!PackageName::isValid($package)) {
+                return $this->invalidPackageNameResponse();
+            }
+            if ($kind === 'remove' && $this->protectionService->isProtected($package)) {
+                return $this->errorResponse($this->labels->get('error.protected', $package), 403);
+            }
         }
-        if (($error = $this->validateConfirmation($input, 'removal. Please review the dry-run output first')) !== null) {
-            return $error;
+        if (!$dryRun && !$input->getBool('confirmed')) {
+            return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
         }
 
-        $result = $this->operationOrchestrator->execute('remove', $packageName, $input->getBool('dryRun', true));
-        return $this->operationResponse($result);
+        return $this->respond(fn(): JsonResponse => $this->operationResponse(
+            $this->operationLock->run(fn(): OperationResult => $this->operationOrchestrator->execute($kind, $packages, $dryRun))
+        ));
+    }
+
+    /**
+     * Turns the expected failures into a JSON error the frontend can show
+     *
+     * @param callable(): JsonResponse $action
+     */
+    private function respond(callable $action): JsonResponse
+    {
+        try {
+            return $action();
+        } catch (OperationInProgressException) {
+            return $this->errorResponse($this->labels->get('error.operationInProgress'), 409);
+        } catch (ComposerCommandFailedException|ComposerNotFoundException $e) {
+            return $this->errorResponse($e->getMessage(), 500);
+        }
+    }
+
+    /**
+     * @param array<PackageInfo> $packages
+     * @param array<string, array<string, mixed>> $installed
+     * @return list<array<string, mixed>>
+     */
+    private function addInstallationStatus(array $packages, array $installed): array
+    {
+        return array_values(array_map(
+            fn(PackageInfo $package): array => $package->withInstallationStatus(
+                isset($installed[$package->name]),
+                $installed[$package->name]['version'] ?? '',
+                false,
+                $this->protectionService->isProtected($package->name)
+            )->toArray(),
+            $packages
+        ));
+    }
+
+    private function invalidPackageNameResponse(): JsonResponse
+    {
+        return $this->errorResponse($this->labels->get('error.packageName'), 400);
     }
 
     private function errorResponse(string $message, int $status): JsonResponse
@@ -289,33 +286,16 @@ class PackageManagerAjaxController
         ], $status);
     }
 
-    /**
-     * Returns a 400 JsonResponse if the body asks for a non-dryRun run
-     * without `confirmed=true`. Returns null when the request is fine.
-     */
-    private function validateConfirmation(RequestInput $input, string $action): ?JsonResponse
-    {
-        $dryRun = $input->getBool('dryRun', true);
-        $confirmed = $input->getBool('confirmed', false);
-        if (!$dryRun && !$confirmed) {
-            return $this->errorResponse(sprintf('Confirmation required for actual %s', $action), 400);
-        }
-        return null;
-    }
-
     private function operationResponse(OperationResult $result): JsonResponse
     {
         $composer = $result->composer;
-        $parsed = $this->composerService->parseComposerOutput(
-            $result->combinedOutput,
-            $composer->errorOutput
-        );
+        $parsed = $this->outputParser->parse($composer->output, $composer->errorOutput, $composer->success);
 
         return new JsonResponse([
             'status' => $composer->success ? 'ok' : 'error',
             'success' => $composer->success,
             'operation' => $result->kind,
-            'package' => $result->package,
+            'packages' => $result->packages,
             'dryRun' => $composer->isDryRun,
             'command' => $composer->command,
             'output' => $result->combinedOutput,
@@ -324,6 +304,7 @@ class PackageManagerAjaxController
             'parsed' => $parsed,
             'extensionSetupRan' => $result->ranExtensionSetup(),
             'extensionSetupSuccess' => $result->extensionSetupSucceeded(),
+            'extensionSetupOutput' => trim(($result->extensionSetup->output ?? '') . "\n" . ($result->extensionSetup->errorOutput ?? '')),
             'cacheFlushRan' => $result->ranCacheFlush(),
             'cacheFlushSuccess' => $result->cacheFlushSucceeded(),
         ]);
@@ -334,12 +315,12 @@ class PackageManagerAjaxController
      */
     public function getComposerInfo(ServerRequestInterface $request): ResponseInterface
     {
-        $composerAvailable = $this->composerService->isComposerAvailable();
+        $composerAvailable = $this->composerBinaryProvider->isAvailable();
         $phpBinary = $this->phpBinaryProvider->get();
 
         $info = [
             'composerAvailable' => $composerAvailable,
-            'phpVersion' => $this->composerService->getPhpVersion(),
+            'phpVersion' => PHP_VERSION,
             'phpBinary' => $phpBinary->toArray(),
             'protectedPackages' => $this->protectionService->getProtectedPackages(),
         ];
@@ -365,7 +346,6 @@ class PackageManagerAjaxController
 
         return new JsonResponse([
             'status' => 'ok',
-            'message' => 'Cache cleared successfully',
         ]);
     }
 
@@ -374,15 +354,12 @@ class PackageManagerAjaxController
      */
     public function getDependencyTree(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $directOnly = ($queryParams['directOnly'] ?? false) !== false;
+        $directOnly = RequestInput::fromQuery($request)->getBool('directOnly');
 
-        $tree = $this->composerService->getDependencyTree($directOnly);
-
-        return new JsonResponse([
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
             'status' => 'ok',
-            'tree' => $tree,
-        ]);
+            'tree' => $this->composerService->getDependencyTree($directOnly),
+        ]));
     }
 
     /**
@@ -390,17 +367,17 @@ class PackageManagerAjaxController
      */
     public function getPackageSuggestions(ServerRequestInterface $request): ResponseInterface
     {
-        $queryParams = $request->getQueryParams();
-        $packageName = trim((string)($queryParams['package'] ?? ''));
-
-        if (empty($packageName)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Package name is required',
-            ], 400);
+        $packageName = RequestInput::fromQuery($request)->getString('package');
+        if (!PackageName::isValid($packageName)) {
+            return $this->invalidPackageNameResponse();
         }
 
-        $suggestions = $this->packagistService->getPackageSuggestions($packageName);
+        // Leaves out suggested PHP extensions ("ext-gd"), Composer can't install them.
+        $suggestions = array_filter(
+            $this->packagistService->getPackageSuggestions($packageName),
+            static fn(string $name): bool => PackageName::isValid($name),
+            ARRAY_FILTER_USE_KEY
+        );
 
         return new JsonResponse([
             'status' => 'ok',
@@ -425,44 +402,22 @@ class PackageManagerAjaxController
      */
     public function addRepository(ServerRequestInterface $request): ResponseInterface
     {
-        $body = $request->getParsedBody();
-        $name = trim((string)($body['name'] ?? ''));
-        $type = trim((string)($body['type'] ?? ''));
-        $url = trim((string)($body['url'] ?? ''));
+        $input = RequestInput::fromBody($request->getParsedBody());
+        $name = $input->getString('name');
+        $type = $input->getString('type');
+        $url = $input->getString('url');
 
-        if (empty($name) || empty($type) || empty($url)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Name, type, and URL are required',
-            ], 400);
+        if ($name === '' || $type === '' || $url === '') {
+            return $this->errorResponse($this->labels->get('error.repositoryIncomplete'), 400);
+        }
+        if (preg_match('/^[a-zA-Z0-9_-]+$/D', $name) !== 1) {
+            return $this->errorResponse($this->labels->get('modal.addRepo.validation.namePattern'), 400);
+        }
+        if (!in_array($type, self::REPOSITORY_TYPES, true)) {
+            return $this->errorResponse($this->labels->get('error.repositoryType', implode(', ', self::REPOSITORY_TYPES)), 400);
         }
 
-        // Validate repository name (alphanumeric + hyphens + underscores)
-        if (!preg_match('/^[a-zA-Z0-9_-]+$/', $name)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Repository name must contain only letters, numbers, hyphens, and underscores',
-            ], 400);
-        }
-
-        // Validate type
-        $allowedTypes = ['vcs', 'composer', 'path', 'artifact'];
-        if (!in_array($type, $allowedTypes, true)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Invalid repository type. Allowed: ' . implode(', ', $allowedTypes),
-            ], 400);
-        }
-
-        $result = $this->repositoryService->addRepository($name, $type, $url);
-
-        return new JsonResponse([
-            'status' => $result->success ? 'ok' : 'error',
-            'success' => $result->success,
-            'command' => $result->command,
-            'output' => $result->output,
-            'errorOutput' => $result->errorOutput,
-        ]);
+        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->addRepository($name, $type, $url));
     }
 
     /**
@@ -470,25 +425,12 @@ class PackageManagerAjaxController
      */
     public function removeRepository(ServerRequestInterface $request): ResponseInterface
     {
-        $body = $request->getParsedBody();
-        $name = trim((string)($body['name'] ?? ''));
-
-        if (empty($name)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Repository name is required',
-            ], 400);
+        $name = RequestInput::fromBody($request->getParsedBody())->getString('name');
+        if ($name === '') {
+            return $this->errorResponse($this->labels->get('modal.addRepo.validation.nameRequired'), 400);
         }
 
-        $result = $this->repositoryService->removeRepository($name);
-
-        return new JsonResponse([
-            'status' => $result->success ? 'ok' : 'error',
-            'success' => $result->success,
-            'command' => $result->command,
-            'output' => $result->output,
-            'errorOutput' => $result->errorOutput,
-        ]);
+        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->removeRepository($name));
     }
 
     /**
@@ -507,27 +449,16 @@ class PackageManagerAjaxController
      */
     public function setAuth(ServerRequestInterface $request): ResponseInterface
     {
-        $body = $request->getParsedBody();
-        $type = trim((string)($body['type'] ?? ''));
-        $host = trim((string)($body['host'] ?? ''));
-        $credentials = is_array($body['credentials'] ?? null) ? $body['credentials'] : [];
+        $input = RequestInput::fromBody($request->getParsedBody());
+        $type = $input->getString('type');
+        $host = $input->getString('host');
+        $credentials = $input->getArray('credentials');
 
-        if (empty($type) || empty($host)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Auth type and host are required',
-            ], 400);
+        if ($type === '' || $host === '') {
+            return $this->errorResponse($this->labels->get('error.authIncomplete'), 400);
         }
 
-        $result = $this->repositoryService->setAuth($type, $host, $credentials);
-
-        return new JsonResponse([
-            'status' => $result->success ? 'ok' : 'error',
-            'success' => $result->success,
-            'command' => $result->command,
-            'output' => $result->output,
-            'errorOutput' => $result->errorOutput,
-        ]);
+        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->setAuth($type, $host, $credentials));
     }
 
     /**
@@ -535,25 +466,32 @@ class PackageManagerAjaxController
      */
     public function removeAuth(ServerRequestInterface $request): ResponseInterface
     {
-        $body = $request->getParsedBody();
-        $type = trim((string)($body['type'] ?? ''));
-        $host = trim((string)($body['host'] ?? ''));
+        $input = RequestInput::fromBody($request->getParsedBody());
+        $type = $input->getString('type');
+        $host = $input->getString('host');
 
-        if (empty($type) || empty($host)) {
-            return new JsonResponse([
-                'status' => 'error',
-                'message' => 'Auth type and host are required',
-            ], 400);
+        if ($type === '' || $host === '') {
+            return $this->errorResponse($this->labels->get('error.authIncomplete'), 400);
         }
 
-        $result = $this->repositoryService->removeAuth($type, $host);
+        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->removeAuth($type, $host));
+    }
 
-        return new JsonResponse([
-            'status' => $result->success ? 'ok' : 'error',
-            'success' => $result->success,
-            'command' => $result->command,
-            'output' => $result->output,
-            'errorOutput' => $result->errorOutput,
-        ]);
+    /**
+     * @param callable(): ComposerResult $change
+     */
+    private function changeConfiguration(callable $change): JsonResponse
+    {
+        return $this->respond(function () use ($change): JsonResponse {
+            $result = $this->operationLock->run($change);
+
+            return new JsonResponse([
+                'status' => $result->success ? 'ok' : 'error',
+                'success' => $result->success,
+                'command' => $result->command,
+                'output' => $result->output,
+                'errorOutput' => $result->errorOutput,
+            ]);
+        });
     }
 }

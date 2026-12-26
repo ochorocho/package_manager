@@ -152,7 +152,7 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
                 continue;
             }
 
-            if (empty($latestVersion['name'])) {
+            if (($latestVersion['name'] ?? '') === '') {
                 $latestVersion['name'] = (string)$packageName;
             }
 
@@ -286,7 +286,7 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
                 continue;
             }
 
-            if (empty($latestVersion['name'])) {
+            if (($latestVersion['name'] ?? '') === '') {
                 $latestVersion['name'] = $packageName;
             }
 

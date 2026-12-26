@@ -1,9 +1,10 @@
 import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
-import '@typo3/backend/element/spinner-element.js';
-import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { fetchComposerInfo } from '@typo3/package-manager/api/composer-api.js';
+import { fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
  * `<typo3-package-manager-composer-info>`
@@ -17,12 +18,15 @@ export class ComposerInfoPanel extends LitElement {
     static properties = {
         info: { type: Object, state: true },
         loading: { type: Boolean, state: true },
+        error: { type: String, state: true },
     };
 
     constructor() {
         super();
         this.info = null;
         this.loading = false;
+        this.error = null;
+        this._onOperationCompleted = () => this.refresh();
     }
 
     createRenderRoot() {
@@ -31,59 +35,41 @@ export class ComposerInfoPanel extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
-        if (this.info === null) {
-            this.refresh();
-        }
+        document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        this.refresh();
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
     async refresh() {
         this.loading = true;
+        this.error = null;
         try {
-            const data = await fetchComposerInfo();
-            if (data.status === 'ok') {
-                this.info = data.info;
-            }
+            this.info = (await fetchComposerInfo()).info;
         } catch (error) {
-            console.error('Failed to load composer info:', error);
-            Notification.error(labels.get('notification.error'), labels.get('composerInfo.load.error'));
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
         } finally {
             this.loading = false;
         }
     }
 
     render() {
-        if (this.loading && !this.info) {
-            return html`
-                <div class="tab-content text-center py-5">
-                    <typo3-backend-spinner size="medium"></typo3-backend-spinner>
-                    <p class="mt-2 mb-0 text-muted">${labels.get('composerInfo.loading')}</p>
-                </div>
-            `;
+        if (this.error !== null) {
+            return renderError({ message: labels.get('composerInfo.load.error'), detail: this.error, retry: () => this.refresh() });
         }
         if (!this.info) {
-            return html`
-                <div class="tab-content">
-                    <div class="callout callout-info">
-                        <div class="callout-icon">
-                            <span class="icon-emphasized">
-                                <typo3-backend-icon identifier="actions-info" size="small"></typo3-backend-icon>
-                            </span>
-                        </div>
-                        <div class="callout-content">
-                            <div class="callout-body">
-                                <p>${labels.get('composerInfo.load.hint')}</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
+            return renderLoading(labels.get('composerInfo.loading'));
         }
 
         const info = this.info;
         const binary = info.binaryInfo || {};
 
         return html`
-            <div class="tab-content">
+            <div>
                 <div class="row">
                     ${this.renderBinaryCard(info, binary)}
                     ${info.diagnostics ? this.renderDiagnosticsCard(info.diagnostics) : nothing}
@@ -209,12 +195,13 @@ export class ComposerInfoPanel extends LitElement {
                             </dd>
                         </dl>
                         ${diag.platform && Object.keys(diag.platform).length > 0 ? html`
-                            <h6 class="mb-2">${labels.get('composerInfo.diagnostics.platform')}</h6>
-                            <div class="pm-scroll-200">
+                            <h3 class="h5 mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
+                            <div class="pm-scroll-200" tabindex="0" role="region"
+                                aria-label="${labels.get('composerInfo.diagnostics.platform')}">
                                 ${Object.entries(diag.platform).map(([name, version]) => html`
                                     <div class="d-flex justify-content-between py-1">
                                         <code class="pm-code-small">${name}</code>
-                                        <small class="text-muted">${version}</small>
+                                        <small>${version}</small>
                                     </div>
                                 `)}
                             </div>

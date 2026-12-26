@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ochorocho\PackageManager\Tests\Unit\Service;
+
+use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
+use PHPUnit\Framework\Attributes\Test;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
+use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
+
+final class PackageOperationOrchestratorTest extends UnitTestCase
+{
+    #[Test]
+    public function dryRunChangesNothingElse(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('requirePackages')->willReturn($this->createResult(true));
+        $composerService->expects(self::never())->method('runExtensionSetup');
+        $composerService->expects(self::never())->method('flushCache');
+
+        $this->createSubject($composerService)->execute('require', ['a/b'], true);
+    }
+
+    #[Test]
+    public function removalFlushesCachesWithoutExtensionSetup(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('removePackages')->willReturn($this->createResult(true));
+        $composerService->expects(self::never())->method('runExtensionSetup');
+        $composerService->expects(self::once())->method('flushCache')->willReturn($this->createResult(true));
+
+        self::assertTrue($this->createSubject($composerService)->execute('remove', ['a/b'], false)->ranCacheFlush());
+    }
+
+    #[Test]
+    public function failedExtensionSetupKeepsThePackagesAndFlushesCaches(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('requirePackages')->willReturn($this->createResult(true));
+        $composerService->method('runExtensionSetup')->willReturn($this->createResult(false));
+        $composerService->expects(self::once())->method('flushCache')->willReturn($this->createResult(true));
+        $composerService->expects(self::never())->method('removePackages');
+
+        $result = $this->createSubject($composerService)->execute('require', ['a/b'], false);
+
+        self::assertTrue($result->composer->success);
+        self::assertFalse($result->extensionSetupSucceeded());
+    }
+
+    #[Test]
+    public function failedComposerCommandSkipsTheFollowingSteps(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('updatePackages')->willReturn($this->createResult(false));
+        $composerService->expects(self::never())->method('runExtensionSetup');
+        $composerService->expects(self::never())->method('flushCache');
+
+        $this->createSubject($composerService)->execute('update', ['a/b'], false);
+    }
+
+    private function createSubject(ComposerService $composerService): PackageOperationOrchestrator
+    {
+        return new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class));
+    }
+
+    private function createResult(bool $success): ComposerResult
+    {
+        return new ComposerResult($success, '', '', $success ? 0 : 1, false);
+    }
+}

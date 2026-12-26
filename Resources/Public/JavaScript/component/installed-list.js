@@ -2,15 +2,19 @@ import { html, LitElement, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
-import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
 import {
     fetchInstalledPackages,
     fetchOutdatedPackages,
-} from '@typo3/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
-import { showPackageDetails } from '@typo3/package-manager/util/package-details-modal.js';
-import { EVENTS } from '@typo3/package-manager/util/constants.js';
+} from '@ochorocho/package-manager/api/package-api.js';
+import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { showPackageDetails } from '@ochorocho/package-manager/util/package-details-modal.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { updateType } from '@ochorocho/package-manager/util/version.js';
+import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
+
+const UPDATE_BADGE_CLASSES = { major: 'badge-warning', minor: 'badge-info', patch: 'badge-success' };
 
 /**
  * `<typo3-package-manager-installed-list>`
@@ -32,6 +36,10 @@ export class InstalledList extends LitElement {
         loading: { type: Boolean, state: true },
         loadingUpdates: { type: Boolean, state: true },
         busy: { type: Boolean, state: true },
+        error: { type: String, state: true },
+        updatesError: { type: String, state: true },
+        filter: { type: String, state: true },
+        updatesOnly: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -40,9 +48,15 @@ export class InstalledList extends LitElement {
         this.outdated = {};
         this.loading = false;
         this.loadingUpdates = false;
-        this.busy = false;
+        this.error = null;
+        this.updatesError = null;
+        this.filter = '';
+        this.updatesOnly = false;
+        this.busy = isBusy();
+        this._onBusyChanged = () => {
+            this.busy = isBusy();
+        };
         this._onOperationCompleted = () => {
-            this.busy = false;
             this.refresh();
         };
     }
@@ -54,74 +68,99 @@ export class InstalledList extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
-    async refresh({ force = false } = {}) {
+    async refresh() {
         this.loading = true;
+        this.error = null;
         try {
-            const data = await fetchInstalledPackages();
-            if (data.status === 'ok') {
-                this.packages = data.packages || [];
-            }
+            this.packages = (await fetchInstalledPackages()).packages;
         } catch (error) {
-            console.error('Failed to load installed packages:', error);
-            Notification.error(labels.get('notification.error'), labels.get('installed.load.error'));
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
+            return;
         } finally {
             this.loading = false;
         }
-        this.refreshOutdated({ force });
+        this.refreshOutdated();
     }
 
     async refreshOutdated({ force = false } = {}) {
         this.loadingUpdates = true;
+        this.updatesError = null;
         try {
-            const data = await fetchOutdatedPackages({ force });
-            if (data.status === 'ok') {
-                this.outdated = data.outdated || {};
-            }
+            this.outdated = (await fetchOutdatedPackages({ force })).outdated;
         } catch (error) {
-            console.error('Failed to check for updates:', error);
-            Notification.warning(labels.get('notification.warning'), labels.get('installed.updates.error'));
+            console.error(error);
+            this.outdated = {};
+            this.updatesError = await resolveErrorMessage(error);
         } finally {
             this.loadingUpdates = false;
         }
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
-        await runOperation('update', packageName, 'Update');
+        await runOperation('update', packageName);
     }
 
     async handleRemove(packageName) {
-        this.busy = true;
-        await runOperation('remove', packageName, 'Remove');
+        await runOperation('remove', packageName);
     }
 
     render() {
-        if (this.loading && this.packages.length === 0) {
-            return html`
-                <div class="tab-content text-center py-5">
-                    <typo3-backend-spinner size="medium"></typo3-backend-spinner>
-                    <p class="mt-2 mb-0 text-muted">${labels.get('installed.loading')}</p>
-                </div>
-            `;
+        if (this.error !== null) {
+            return renderError({ message: labels.get('installed.load.error'), detail: this.error, retry: () => this.refresh() });
         }
-        const extensions = this.packages.filter(
-            (pkg) => pkg.type === 'typo3-cms-extension' || pkg.type === 'typo3-cms-framework'
-        );
+        if (this.loading && this.packages.length === 0) {
+            return renderLoading(labels.get('installed.loading'));
+        }
+        const filter = this.filter.trim().toLowerCase();
+        const visible = this.packages.filter((pkg) =>
+            (!this.updatesOnly || this.outdated[pkg.name] !== undefined)
+            && `${pkg.name} ${pkg.description}`.toLowerCase().includes(filter));
+
         return html`
-            <div class="tab-content">
-                <div class="card">
-                    ${this.renderHeader(extensions)}
-                    ${extensions.length === 0
-                        ? html`<div class="card-body"><p class="text-muted mb-0">${labels.get('installed.empty')}</p></div>`
-                        : this.renderTable(extensions)}
+            ${this.updatesError !== null ? renderError({
+                message: labels.get('installed.updates.error'),
+                detail: this.updatesError,
+                retry: () => this.refreshOutdated({ force: true }),
+            }) : nothing}
+            <div class="card">
+                ${this.renderHeader(this.packages)}
+                ${this.packages.length === 0
+                    ? html`<div class="card-body"><p class="mb-0">${labels.get('installed.empty')}</p></div>`
+                    : html`
+                        ${this.renderFilter()}
+                        ${visible.length === 0
+                            ? html`<div class="card-body"><p class="mb-0" role="status">${labels.get('installed.filter.empty')}</p></div>`
+                            : this.renderTable(visible)}
+                    `}
+            </div>
+        `;
+    }
+
+    renderFilter() {
+        const updateCount = this.packages.filter((pkg) => this.outdated[pkg.name] !== undefined).length;
+        return html`
+            <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+                <input type="search" class="form-control pm-filter"
+                    aria-label="${labels.get('installed.filter.label')}"
+                    placeholder="${labels.get('installed.filter.label')}"
+                    .value=${this.filter}
+                    @input=${(e) => { this.filter = e.target.value; }}>
+                <div class="form-check mb-0">
+                    <input type="checkbox" class="form-check-input" id="pm-updates-only"
+                        .checked=${this.updatesOnly}
+                        @change=${(e) => { this.updatesOnly = e.target.checked; }}>
+                    <label class="form-check-label" for="pm-updates-only">${labels.get('installed.filter.updates', [updateCount])}</label>
                 </div>
             </div>
         `;
@@ -138,9 +177,9 @@ export class InstalledList extends LitElement {
                     <span class="card-subtitle">
                         ${labels.get('installed.card.subtitle', [extensions.length])}
                         ${this.loadingUpdates ? html`
-                            <span class="ms-2">
+                            <span class="ms-2" role="status">
                                 <typo3-backend-spinner size="small"></typo3-backend-spinner>
-                                <small class="text-muted">${labels.get('installed.updates.checking')}</small>
+                                <small>${labels.get('installed.updates.checking')}</small>
                             </span>
                         ` : nothing}
                     </span>
@@ -167,7 +206,7 @@ export class InstalledList extends LitElement {
                             <th>${labels.get('installed.column.package')}</th>
                             <th>${labels.get('installed.column.version')}</th>
                             <th>${labels.get('installed.column.description')}</th>
-                            <th class="col-control"><span class="visually-hidden">Actions</span></th>
+                            <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -182,7 +221,8 @@ export class InstalledList extends LitElement {
         const outdatedInfo = this.outdated[pkg.name];
         const hasUpdate = outdatedInfo !== undefined;
         const latestVersion = outdatedInfo?.latest ?? null;
-        const disabled = this.busy || isBusy();
+        const type = hasUpdate ? updateType(pkg.version, latestVersion) : null;
+        const disabled = this.busy;
         return html`
             <tr>
                 <td>
@@ -194,39 +234,41 @@ export class InstalledList extends LitElement {
                         </span>
                     ` : nothing}
                     ${hasUpdate ? html`
-                        <span class="badge badge-info ms-2"
+                        <span class="badge ${UPDATE_BADGE_CLASSES[type] ?? 'badge-info'} ms-2"
                             title="${labels.get('installed.badge.update.title', [latestVersion])}">
                             <typo3-backend-icon identifier="actions-arrow-up" size="small"></typo3-backend-icon>
-                            ${labels.get('installed.badge.update')}
+                            ${labels.get(type ? `installed.badge.update.${type}` : 'action.update')}
                         </span>
                     ` : nothing}
                 </td>
                 <td>
-                    <code>${pkg.version}</code>
+                    ${pkg.version}
                     ${hasUpdate ? html`
-                        <span class="text-muted"> → </span>
-                        <code class="text-success">${latestVersion}</code>
+                        → <strong>${latestVersion}</strong>
                     ` : nothing}
                 </td>
-                <td class="text-muted text-truncate pm-truncate-300">
+                <td>
                     ${pkg.description || '-'}
                 </td>
                 <td class="col-control">
                     <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-default" title="${labels.get('installed.action.details')}"
+                        <button type="button" class="btn btn-default" title="${labels.get('action.details.of', [pkg.name])}"
+                            aria-label="${labels.get('action.details.of', [pkg.name])}"
                             @click=${() => showPackageDetails(pkg.name)} ?disabled=${disabled}>
                             <typo3-backend-icon identifier="actions-info" size="small"></typo3-backend-icon>
                         </button>
                         ${hasUpdate ? html`
                             <button type="button" class="btn btn-primary"
                                 title="${labels.get('installed.action.update.title', [latestVersion])}"
+                                aria-label="${labels.get('action.update.of', [pkg.name])}"
                                 @click=${() => this.handleUpdate(pkg.name)} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
                             </button>
                         ` : nothing}
                         ${!pkg.isProtected ? html`
                             <button type="button" class="btn btn-danger"
-                                title="${labels.get('installed.action.remove.title')}"
+                                title="${labels.get('action.remove.of', [pkg.name])}"
+                            aria-label="${labels.get('action.remove.of', [pkg.name])}"
                                 @click=${() => this.handleRemove(pkg.name)} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-delete" size="small"></typo3-backend-icon>
                             </button>

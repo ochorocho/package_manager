@@ -8,6 +8,6 @@ return [
         'core',
     ],
     'imports' => [
-        '@typo3/package-manager/' => 'EXT:package_manager/Resources/Public/JavaScript/',
+        '@ochorocho/package-manager/' => 'EXT:package_manager/Resources/Public/JavaScript/',
     ],
 ];

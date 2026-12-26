@@ -1,0 +1,148 @@
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures/setup-fixtures';
+
+/**
+ * Automated WCAG 2.1 A/AA checks of everything this extension renders, in
+ * light and dark mode, plus the keyboard patterns axe can't check.
+ */
+async function expectNoViolations(page: Page, scope: string[]): Promise<void> {
+    const { violations } = await new AxeBuilder({ page })
+        .include(scope)
+        .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+        .analyze();
+    expect(violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(({ html, failureSummary }) => ({ html, failureSummary })) }))).toEqual([]);
+}
+
+const MODULE = ['iframe[name="list_frame"]', 'typo3-package-manager'];
+
+for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`Accessibility in ${colorScheme} mode`, () => {
+        test('All tabs and the credentials form', async ({ backend, page }) => {
+            test.setTimeout(180_000);
+            await backend.openPackageManager();
+            const frame = backend.contentFrame;
+            // The backend follows the user's setting, so switch the open pages only.
+            for (const root of [page.locator('html'), frame.locator('html')]) {
+                await root.evaluate((html, scheme) => { html.dataset.colorScheme = scheme; }, colorScheme);
+                await expect(root).toHaveCSS('color-scheme', new RegExp(colorScheme));
+            }
+
+            await expect(frame.locator('typo3-package-manager-installed-list tbody tr').first()).toBeVisible();
+            await expectNoViolations(page, MODULE);
+
+            await frame.getByRole('tab', { name: 'Search Registry' }).click();
+            await frame.getByRole('searchbox', { name: 'Search packages' }).fill('news');
+            await expect(frame.locator('typo3-package-manager-search-panel tbody tr').first()).toBeVisible({ timeout: 30000 });
+            await expectNoViolations(page, MODULE);
+
+            await frame.getByRole('tab', { name: 'Composer Info' }).click();
+            await expect(frame.getByText('Protected Packages')).toBeVisible({ timeout: 60000 });
+            await expectNoViolations(page, MODULE);
+
+            await frame.getByRole('tab', { name: 'Dependency Tree' }).click();
+            await expect(frame.getByRole('treeitem').first()).toBeVisible({ timeout: 60000 });
+            await expectNoViolations(page, MODULE);
+
+            await frame.getByRole('tab', { name: 'Repositories' }).click();
+            await frame.getByRole('button', { name: 'Add Credentials' }).click();
+            await expect(backend.modal.locator.getByLabel('Password')).toBeVisible();
+            await backend.modal.click({ name: /Save Credentials/ });
+            await expect(backend.modal.locator.locator('#auth-host-error')).toBeVisible();
+            await expectNoViolations(page, ['typo3-backend-modal .modal-body']);
+        });
+    });
+}
+
+test('Tabs and the dependency tree work with the keyboard', async ({ backend, page }) => {
+    await backend.openPackageManager();
+    const frame = backend.contentFrame;
+
+    await frame.getByRole('tab', { name: 'Installed Packages' }).focus();
+    for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('ArrowRight');
+    }
+    const treeTab = frame.getByRole('tab', { name: 'Dependency Tree' });
+    await expect(treeTab).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(treeTab).toHaveAttribute('aria-selected', 'true');
+
+    const parent = frame.locator('[role="treeitem"][aria-level="1"][aria-expanded="false"]').first();
+    await expect(parent).toBeVisible({ timeout: 60000 });
+    const key = await parent.getAttribute('data-key');
+    const node = frame.locator(`[data-key="${key}"]`);
+    await node.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(node).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('ArrowRight');
+    await expect(node.getByRole('treeitem').first()).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(node).toBeFocused();
+    await page.keyboard.press('ArrowLeft');
+    await expect(node).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('Search and active tab survive tab changes and a reload', async ({ backend }) => {
+    await backend.openPackageManager();
+    const frame = backend.contentFrame;
+    const search = frame.getByRole('searchbox', { name: 'Search packages' });
+
+    await frame.getByRole('tab', { name: 'Search Registry' }).click();
+    await search.fill('news');
+    await frame.getByRole('tab', { name: 'Installed Packages' }).click();
+    await expect(search).toBeHidden();
+    await frame.getByRole('tab', { name: 'Search Registry' }).click();
+    await expect(search).toHaveValue('news');
+
+    // Give the delayed search time to start, it stores the query.
+    await expect(frame.locator('typo3-package-manager-search-panel tbody tr').first()).toBeVisible({ timeout: 30000 });
+    await backend.gotoModule('package_manager');
+    await expect(search).toHaveValue('news', { timeout: 20000 });
+});
+
+test('Installed packages can be filtered', async ({ backend }) => {
+    await backend.openPackageManager();
+    const list = backend.contentFrame.locator('typo3-package-manager-installed-list');
+    await expect(list.locator('tbody tr').first()).toBeVisible();
+
+    await list.getByRole('searchbox').fill('cms-core');
+    await expect(list.locator('tbody tr')).toHaveCount(1);
+    await list.getByRole('searchbox').fill('no-such-package');
+    await expect(list.getByText('No installed package matches the filter.')).toBeVisible();
+});
+
+test('A failed dry run shows the reason and can not be confirmed', async ({ backend, page }) => {
+    await page.route(/package-manager\/remove(\?|$)/, (route) => route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+            status: 'error',
+            success: false,
+            command: 'composer remove a/b --dry-run',
+            output: '',
+            errorOutput: 'raw',
+            parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
+        }),
+    }));
+    await backend.openPackageManager();
+    await backend.contentFrame.getByRole('button', { name: /^Remove / }).first().click();
+
+    const modal = backend.modal.locator;
+    await expect(modal.getByRole('alert')).toContainText('The reason');
+    await expect(modal.locator('button[name="cancel"]')).toBeVisible();
+    await expect(modal.locator('button[name="confirm"]')).toHaveCount(0);
+});
+
+test('A list that fails to load can be loaded again', async ({ backend, page }) => {
+    await backend.openPackageManager();
+    const frame = backend.contentFrame;
+    await page.route(/package-manager\/repositories/, (route) => route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ status: 'error', message: 'composer.json is broken' }),
+    }), { times: 1 });
+    await frame.getByRole('tab', { name: 'Repositories' }).click();
+
+    await expect(frame.locator('typo3-package-manager').getByRole('alert')).toContainText('composer.json is broken');
+    await frame.getByRole('button', { name: 'Try again' }).click();
+    await expect(frame.locator('.card-title', { hasText: 'Configured Repositories' })).toBeVisible();
+});

@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Http;
 
+use Psr\Http\Message\ServerRequestInterface;
+
 /**
- * Tiny helper around `$request->getParsedBody()` that gives the controller
+ * Tiny helper around the request body and query parameters that gives the controller
  * type-safe accessors and centralizes the awkward bool coercion needed
  * because JSON-decoded bodies sometimes deliver booleans as strings.
  */
@@ -21,6 +23,11 @@ final readonly class RequestInput
     public static function fromBody(mixed $body): self
     {
         return new self(is_array($body) ? $body : []);
+    }
+
+    public static function fromQuery(ServerRequestInterface $request): self
+    {
+        return new self($request->getQueryParams());
     }
 
     public function getString(string $key, string $default = ''): string
@@ -67,6 +74,20 @@ final readonly class RequestInput
     {
         $value = $this->data[$key] ?? null;
         return is_array($value) ? $value : [];
+    }
+
+    /**
+     * Trimmed, unique and non-empty strings of an array value
+     *
+     * @return list<string>
+     */
+    public function getStringList(string $key): array
+    {
+        $strings = array_map(
+            static fn(mixed $value): string => is_scalar($value) ? trim((string)$value) : '',
+            $this->getArray($key)
+        );
+        return array_values(array_unique(array_filter($strings, static fn(string $value): bool => $value !== '')));
     }
 
     public function has(string $key): bool

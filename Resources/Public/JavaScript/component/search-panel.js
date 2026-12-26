@@ -2,18 +2,21 @@ import { html, LitElement, nothing } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
-import Notification from '@typo3/backend/notification.js';
+import BrowserSession from '@typo3/backend/storage/browser-session.js';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import {
     fetchSuggestions,
     searchPackages,
-} from '@typo3/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
-import { EVENTS, SEARCH_DEBOUNCE_MS } from '@typo3/package-manager/util/constants.js';
+} from '@ochorocho/package-manager/api/package-api.js';
+import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { EVENTS, SEARCH_DEBOUNCE_MS } from '@ochorocho/package-manager/util/constants.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 const MAX_VISIBLE_PAGES = 5;
+const SESSION_KEY = 'package-manager.search';
 
 /**
  * `<typo3-package-manager-search-panel>`
@@ -35,6 +38,8 @@ export class SearchPanel extends LitElement {
         totalPages: { type: Number, state: true },
         loading: { type: Boolean, state: true },
         busy: { type: Boolean, state: true },
+        error: { type: String, state: true },
+        extensionsOnly: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -47,10 +52,15 @@ export class SearchPanel extends LitElement {
         this.page = 1;
         this.totalPages = 0;
         this.loading = false;
-        this.busy = false;
+        this.error = null;
+        this.extensionsOnly = true;
+        this._requestId = 0;
+        this.busy = isBusy();
+        this._onBusyChanged = () => {
+            this.busy = isBusy();
+        };
         this._debounceHandle = null;
         this._onOperationCompleted = (event) => {
-            this.busy = false;
             if (event.detail?.success && this.query.length >= 2) {
                 this.performSearch(this.page);
             }
@@ -64,11 +74,28 @@ export class SearchPanel extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
+        this.restoreSearch();
+    }
+
+    /**
+     * Continue with the last search after a reload of the module.
+     */
+    restoreSearch() {
+        const stored = BrowserSession.get(SESSION_KEY);
+        if (!stored) {
+            return;
+        }
+        const { query, page, extensionsOnly } = JSON.parse(stored);
+        this.query = query;
+        this.extensionsOnly = extensionsOnly;
+        this.performSearch(page);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         if (this._debounceHandle !== null) {
             clearTimeout(this._debounceHandle);
         }
@@ -82,10 +109,14 @@ export class SearchPanel extends LitElement {
         if (this.query.length >= 2) {
             this._debounceHandle = setTimeout(() => this.performSearch(), SEARCH_DEBOUNCE_MS);
         } else {
+            this._requestId++;
             this.packagistResults = [];
             this.localResults = [];
             this.sources = [];
             this.total = 0;
+            this.loading = false;
+            this.error = null;
+            BrowserSession.unset(SESSION_KEY);
         }
     }
 
@@ -93,22 +124,32 @@ export class SearchPanel extends LitElement {
         if (this.query.length < 2) {
             return;
         }
+        // A slow response must not replace the results of a later search.
+        const requestId = ++this._requestId;
         this.loading = true;
+        this.error = null;
         this.page = page;
+        BrowserSession.set(SESSION_KEY, JSON.stringify({ query: this.query, page, extensionsOnly: this.extensionsOnly }));
         try {
-            const data = await searchPackages(this.query, page);
-            if (data.status === 'ok') {
-                this.packagistResults = data.packages || [];
-                this.localResults = data.localResults || [];
-                this.sources = data.sources || [];
-                this.total = data.total || 0;
-                this.totalPages = data.totalPages || 0;
+            const data = await searchPackages(this.query, page, this.extensionsOnly);
+            if (requestId !== this._requestId) {
+                return;
             }
+            this.packagistResults = data.packages;
+            this.localResults = data.localResults;
+            this.sources = data.sources;
+            this.total = data.total;
+            this.totalPages = data.totalPages;
         } catch (error) {
-            console.error('Search failed:', error);
-            Notification.error(labels.get('notification.error'), labels.get('search.error'));
+            console.error(error);
+            const message = await resolveErrorMessage(error);
+            if (requestId === this._requestId) {
+                this.error = message;
+            }
         } finally {
-            this.loading = false;
+            if (requestId === this._requestId) {
+                this.loading = false;
+            }
         }
     }
 
@@ -118,23 +159,20 @@ export class SearchPanel extends LitElement {
             suggestData = await fetchSuggestions(packageName);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
-            this.busy = true;
-            await runOperation('require', packageName, 'Install');
+            await runOperation('require', packageName);
             return;
         }
         const hasSuggestions =
             suggestData?.status === 'ok' && Object.keys(suggestData.suggestions || {}).length > 0;
         if (!hasSuggestions) {
-            this.busy = true;
-            await runOperation('require', packageName, 'Install');
+            await runOperation('require', packageName);
             return;
         }
         this.openSuggestionsModal(packageName, suggestData.suggestions);
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
-        await runOperation('update', packageName, 'Update');
+        await runOperation('update', packageName);
     }
 
     openSuggestionsModal(packageName, suggestions) {
@@ -142,8 +180,8 @@ export class SearchPanel extends LitElement {
         const content = html`
             <div class="install-with-suggestions">
                 <p>${labels.get('search.suggestions.intro', [packageName])}</p>
-                <h6 class="mt-3 mb-2">${labels.get('search.suggestions.heading')}</h6>
-                <p class="text-muted small">${labels.get('search.suggestions.description', [packageName])}</p>
+                <h2 class="h5 mt-3 mb-2">${labels.get('search.suggestions.heading')}</h2>
+                <p>${labels.get('search.suggestions.description', [packageName])}</p>
                 <div class="suggestions-list pm-scroll-300">
                     ${entries.map(([name, description]) => html`
                         <div class="form-check mb-2">
@@ -151,7 +189,7 @@ export class SearchPanel extends LitElement {
                                 value="${name}" id="suggest-${name.replace(/\//g, '-')}">
                             <label class="form-check-label" for="suggest-${name.replace(/\//g, '-')}">
                                 <code>${name}</code>
-                                ${description ? html`<br><small class="text-muted">${description}</small>` : nothing}
+                                ${description ? html`<br><small>${description}</small>` : nothing}
                             </label>
                         </div>
                     `)}
@@ -179,8 +217,7 @@ export class SearchPanel extends LitElement {
                         const checked = root.querySelectorAll('.suggestion-checkbox:checked');
                         const selected = Array.from(checked).map((cb) => cb.value);
                         modal.hideModal();
-                        this.busy = true;
-                        await runOperation('require', packageName, 'Install', selected);
+                        await runOperation('require', packageName, selected);
                     },
                 },
             ],
@@ -190,22 +227,28 @@ export class SearchPanel extends LitElement {
     render() {
         const hasQuery = this.query.length >= 2;
         return html`
-            <div class="tab-content">
-                ${this.renderSearchBar()}
-                ${hasQuery ? this.renderResults() : this.renderPlaceholder()}
-            </div>
+            ${this.renderSearchBar()}
+            <p class="visually-hidden" role="status">${this.announcement(hasQuery)}</p>
+            ${hasQuery ? this.renderResults() : this.renderPlaceholder()}
         `;
     }
 
+    announcement(hasQuery) {
+        if (!hasQuery || this.error !== null) {
+            return '';
+        }
+        return this.loading
+            ? labels.get('search.results.loading')
+            : labels.get('search.results.count', [this.localResults.length + this.total]);
+    }
+
     renderSearchBar() {
-        const disabled = this.busy || isBusy();
+        const disabled = this.busy;
         return html`
             <div class="mb-4">
                 <div class="input-group">
-                    <span class="input-group-text">
-                        <typo3-backend-icon identifier="actions-search" size="small"></typo3-backend-icon>
-                    </span>
                     <input type="search" class="form-control"
+                        aria-label="${labels.get('search.input.label')}"
                         placeholder="${labels.get('search.input.placeholder')}"
                         .value=${this.query}
                         @input=${(e) => this.handleInput(e)}
@@ -219,6 +262,12 @@ export class SearchPanel extends LitElement {
                 ${this.query && this.query.length < 2 ? html`
                     <small class="text-muted">${labels.get('search.input.hint')}</small>
                 ` : nothing}
+                <div class="form-check mt-2">
+                    <input type="checkbox" class="form-check-input" id="pm-extensions-only"
+                        .checked=${this.extensionsOnly} ?disabled=${disabled}
+                        @change=${(e) => { this.extensionsOnly = e.target.checked; this.performSearch(); }}>
+                    <label class="form-check-label" for="pm-extensions-only">${labels.get('search.extensionsOnly')}</label>
+                </div>
             </div>
         `;
     }
@@ -228,8 +277,8 @@ export class SearchPanel extends LitElement {
             <div class="card">
                 <div class="card-body text-center py-5">
                     <typo3-backend-icon identifier="actions-search" size="large" class="mb-3"></typo3-backend-icon>
-                    <h5>${labels.get('search.placeholder.title')}</h5>
-                    <p class="text-muted mb-0">${labels.get('search.placeholder.body')}</p>
+                    <h2 class="h5">${labels.get('search.placeholder.title')}</h2>
+                    <p class="mb-0">${labels.get('search.placeholder.body')}</p>
                 </div>
             </div>
         `;
@@ -240,27 +289,23 @@ export class SearchPanel extends LitElement {
             ...this.localResults.map((pkg) => ({ ...pkg, _source: pkg.source || 'Local' })),
             ...this.packagistResults.map((pkg) => ({ ...pkg, _source: 'packagist.org' })),
         ];
-        const totalCount = this.localResults.length + this.total;
 
+        if (this.error !== null) {
+            return renderError({ message: labels.get('search.error'), detail: this.error, retry: () => this.performSearch(this.page) });
+        }
         if (this.loading && allResults.length === 0) {
-            return this.renderResultsCard(html`
-                <div class="card-body text-center py-5">
-                    <typo3-backend-spinner size="medium"></typo3-backend-spinner>
-                    <p class="mt-2 mb-0 text-muted">${labels.get('search.results.loading')}</p>
-                </div>
-            `);
+            return this.renderResultsCard(renderLoading(labels.get('search.results.loading')));
         }
         if (allResults.length === 0) {
             return this.renderResultsCard(html`
                 <div class="card-body">
-                    <p class="text-muted mb-0">${labels.get('search.results.empty', [this.query])}</p>
+                    <p class="mb-0">${labels.get('search.results.empty', [this.query])}</p>
+                    ${this.extensionsOnly ? html`<p class="mt-2 mb-0">${labels.get('search.results.empty.hint')}</p>` : nothing}
                 </div>
             `);
         }
 
-        const subtitle = this.sources.length > 0
-            ? this.sources.map((s) => `${s.label} (${s.count})`).join(', ')
-            : labels.get('search.results.subtitle', [totalCount]);
+        const subtitle = this.sources.map((s) => `${s.label} (${s.count})`).join(', ');
 
         return html`
             <div class="card mb-4">
@@ -272,7 +317,7 @@ export class SearchPanel extends LitElement {
                                 <th>${labels.get('search.column.package')}</th>
                                 <th>${labels.get('search.column.description')}</th>
                                 <th>${labels.get('search.column.source')}</th>
-                                <th class="col-control"><span class="visually-hidden">Actions</span></th>
+                                <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                             </tr>
                         </thead>
                         <tbody>
@@ -309,7 +354,7 @@ export class SearchPanel extends LitElement {
     }
 
     renderRow(pkg) {
-        const disabled = this.busy || isBusy();
+        const disabled = this.busy;
         return html`
             <tr>
                 <td>
@@ -324,19 +369,20 @@ export class SearchPanel extends LitElement {
                         </span>
                     ` : nothing}
                 </td>
-                <td class="text-muted">${pkg.description || '-'}</td>
+                <td>${pkg.description || '-'}</td>
                 <td><span class="badge badge-default">${pkg._source}</span></td>
                 <td class="col-control">
                     <div class="btn-group" role="group">
                         ${pkg.isInstalled ? html`
                             <button type="button" class="btn btn-default"
-                                title="${labels.get('search.action.update.title')}"
+                                title="${labels.get('action.update.of', [pkg.name])}"
+                                aria-label="${labels.get('action.update.of', [pkg.name])}"
                                 @click=${() => this.handleUpdate(pkg.name)} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
                             </button>
                         ` : html`
                             <button type="button" class="btn btn-primary"
-                                title="${labels.get('search.action.install.title')}"
+                                aria-label="${labels.get('action.require.of', [pkg.name])}"
                                 @click=${() => this.handleInstall(pkg.name)} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-download" size="small"></typo3-backend-icon>
                                 ${labels.get('search.action.install')}
@@ -360,27 +406,25 @@ export class SearchPanel extends LitElement {
         }
         const isFirst = this.page === 1;
         const isLast = this.page === this.totalPages;
+        const step = (page, label, disabled) => html`
+            <li class="page-item ${disabled ? 'disabled' : ''}">
+                <button type="button" class="page-link" @click=${() => this.performSearch(page)} ?disabled=${disabled}>${label}</button>
+            </li>
+        `;
         return html`
             <div class="card-footer">
-                <nav>
-                    <ul class="pagination pagination-sm mb-0 justify-content-center">
-                        <li class="page-item ${isFirst ? 'disabled' : ''}">
-                            <button class="page-link" @click=${() => this.performSearch(1)} ?disabled=${isFirst}>${labels.get('search.pagination.first')}</button>
-                        </li>
-                        <li class="page-item ${isFirst ? 'disabled' : ''}">
-                            <button class="page-link" @click=${() => this.performSearch(this.page - 1)} ?disabled=${isFirst}>${labels.get('search.pagination.previous')}</button>
-                        </li>
+                <nav aria-label="${labels.get('search.pagination.label')}">
+                    <ul class="pagination mb-0 justify-content-center flex-wrap">
+                        ${step(this.page - 1, labels.get('search.pagination.previous'), isFirst)}
                         ${pages.map((page) => html`
                             <li class="page-item ${this.page === page ? 'active' : ''}">
-                                <button class="page-link" @click=${() => this.performSearch(page)}>${page}</button>
+                                <button type="button" class="page-link"
+                                    aria-label="${labels.get('search.pagination.page', [page, this.totalPages])}"
+                                    aria-current=${this.page === page ? 'page' : nothing}
+                                    @click=${() => this.performSearch(page)}>${page}</button>
                             </li>
                         `)}
-                        <li class="page-item ${isLast ? 'disabled' : ''}">
-                            <button class="page-link" @click=${() => this.performSearch(this.page + 1)} ?disabled=${isLast}>${labels.get('search.pagination.next')}</button>
-                        </li>
-                        <li class="page-item ${isLast ? 'disabled' : ''}">
-                            <button class="page-link" @click=${() => this.performSearch(this.totalPages)} ?disabled=${isLast}>${labels.get('search.pagination.last')}</button>
-                        </li>
+                        ${step(this.page + 1, labels.get('search.pagination.next'), isLast)}
                     </ul>
                 </nav>
             </div>

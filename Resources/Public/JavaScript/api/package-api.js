@@ -41,9 +41,9 @@ export async function fetchSuggestions(packageName) {
     return response.resolve();
 }
 
-export async function searchPackages(query, page = 1) {
+export async function searchPackages(query, page = 1, extensionsOnly = false) {
     const response = await new AjaxRequest(url('search'))
-        .withQueryArguments({ q: query, page })
+        .withQueryArguments({ q: query, page, extensionsOnly: extensionsOnly ? '1' : '0' })
         .get();
     return response.resolve();
 }

@@ -11,5 +11,4 @@ test-results/
 Build/*
 !Build/phpstan.neon
 !Build/phpunit.xml
-!Build/phpstan-baseline.neon
 !Build/.php-cs-fixer.dist.php
