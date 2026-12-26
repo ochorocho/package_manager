@@ -5,6 +5,7 @@ import { fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.j
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
 import '@ochorocho/package-manager/component/composer-maintenance.js';
+import '@ochorocho/package-manager/component/licenses.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
@@ -79,6 +80,7 @@ export class ComposerInfoPanel extends LitElement {
                 ${info.diagnostics ? html`
                     <typo3-package-manager-composer-maintenance></typo3-package-manager-composer-maintenance>
                     <typo3-package-manager-composer-diagnosis></typo3-package-manager-composer-diagnosis>
+                    <typo3-package-manager-licenses></typo3-package-manager-licenses>
                 ` : nothing}
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
                 ${this.renderDryRunCallout()}

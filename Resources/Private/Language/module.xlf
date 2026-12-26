@@ -171,7 +171,7 @@
             <trans-unit id="modal.button.saveCredentials"><source>Save Credentials</source></trans-unit>
 
             <!-- Operation dry-run / error modal -->
-            <trans-unit id="operation.dryRun.title"><source>%s %s (Dry Run Preview)</source></trans-unit>
+            <trans-unit id="operation.dryRun.title"><source>%s: %s (Dry Run Preview)</source></trans-unit>
             <trans-unit id="operation.dryRun.confirmButton"><source>Confirm &amp; %s</source></trans-unit>
             <trans-unit id="operation.dryRun.command"><source>Command to execute</source></trans-unit>
             <trans-unit id="operation.dryRun.changes"><source>Changes Preview</source></trans-unit>
@@ -394,6 +394,26 @@
             <trans-unit id="diagnosis.failed"><source>Failed</source></trans-unit>
             <trans-unit id="diagnosis.output"><source>Show all output</source></trans-unit>
             <trans-unit id="search.dev"><source>Install for development only (require-dev)</source></trans-unit>
+
+            <!-- Minimum versions, local changes and licenses -->
+            <trans-unit id="action.bump"><source>Raise minimum versions</source></trans-unit>
+            <trans-unit id="operation.change.bumping"><source>Raise</source></trans-unit>
+            <trans-unit id="composer.summary.bumping"><source>%s to raise</source></trans-unit>
+            <trans-unit id="maintenance.bump.button"><source>Raise minimum versions</source></trans-unit>
+            <trans-unit id="maintenance.bump.description"><source>Sets the versions in composer.json to the installed ones, so Composer never installs older versions. Shows a preview first.</source></trans-unit>
+            <trans-unit id="operation.dryRun.localChanges"><source>Changed files will be overwritten</source></trans-unit>
+            <trans-unit id="operation.dryRun.localChanges.body"><source>Files of these packages were changed on this server. The operation overwrites or deletes them:</source></trans-unit>
+            <trans-unit id="operation.dryRun.localChanges.more"><source>%s and %s more</source></trans-unit>
+            <trans-unit id="licenses.title"><source>Licenses and funding</source></trans-unit>
+            <trans-unit id="licenses.description"><source>Licenses of all packages, and links to support their authors.</source></trans-unit>
+            <trans-unit id="licenses.button"><source>Show licenses</source></trans-unit>
+            <trans-unit id="licenses.loading"><source>Loading licenses...</source></trans-unit>
+            <trans-unit id="licenses.error"><source>The licenses could not be loaded</source></trans-unit>
+            <trans-unit id="licenses.funding.error"><source>The funding links could not be loaded.</source></trans-unit>
+            <trans-unit id="licenses.none"><source>No license</source></trans-unit>
+            <trans-unit id="licenses.or"><source>or</source></trans-unit>
+            <trans-unit id="licenses.column.license"><source>License</source></trans-unit>
+            <trans-unit id="licenses.column.funding"><source>Funding</source></trans-unit>
         </body>
     </file>
 </xliff>

@@ -7,6 +7,7 @@ const ACTION_BADGE_CLASSES = {
     updating: 'badge-info',
     downgrading: 'badge-warning',
     removing: 'badge-danger',
+    bumping: 'badge-info',
 };
 
 /**

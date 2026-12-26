@@ -6,6 +6,8 @@ import labels from '~labels/package_manager.module';
 import { renderDependents } from '@ochorocho/package-manager/util/dependents.js';
 import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
 
+const MAX_CHANGED_FILES = 5;
+
 /**
  * Composer writes most of its regular output to stderr, so both belong together.
  */
@@ -85,8 +87,27 @@ function renderRemainingDependents(dependents) {
         : nothing;
 }
 
+function describeChanges(changes) {
+    const shown = changes.slice(0, MAX_CHANGED_FILES).join(', ');
+    const hidden = changes.length - MAX_CHANGED_FILES;
+    return hidden > 0 ? labels.get('operation.dryRun.localChanges.more', [shown, hidden]) : shown;
+}
+
+/**
+ * Composer replaces changed files without asking.
+ */
+function renderLocalChanges(localChanges) {
+    const packages = Object.entries(localChanges);
+    return packages.length > 0
+        ? renderCallout('warning', 'actions-exclamation-triangle', labels.get('operation.dryRun.localChanges'), html`
+            <p>${labels.get('operation.dryRun.localChanges.body')}</p>
+            ${renderList(packages.map(([name, changes]) => `${name}: ${describeChanges(changes)}`))}
+        `)
+        : nothing;
+}
+
 function isUpToDate(kind, dryRunData) {
-    return ['update', 'install'].includes(kind) && dryRunData.success && (dryRunData.parsed?.operations ?? []).length === 0;
+    return ['update', 'install', 'bump'].includes(kind) && dryRunData.success && (dryRunData.parsed?.operations ?? []).length === 0;
 }
 
 /**
@@ -102,6 +123,7 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
                 ? html`
                     ${renderRemovalWarning(kind, operations)}
                     ${renderRemainingDependents(dependents)}
+                    ${renderLocalChanges(dryRunData.localChanges ?? {})}
                     ${operations.length > 0 ? renderOperations(operations, summary) : html`<p>${summary}</p>`}
                     ${kind === 'update' && isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
                 `

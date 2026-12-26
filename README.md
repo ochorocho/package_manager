@@ -54,7 +54,9 @@ open it, and TYPO3 asks for the password again before it does.
 | Restore packages       | *Composer Info*     | `composer install`        |
 | Rebuild autoloader     | *Composer Info*     | `composer dump-autoload`  |
 | Clear Composer cache   | *Composer Info*     | `composer clear-cache`    |
+| Raise minimum versions | *Composer Info*     | `composer bump`           |
 | Run diagnosis          | *Composer Info*     | `composer diagnose`       |
+| Show licenses          | *Composer Info*     | `composer licenses`, `composer fund` |
 | Reinstall package      | Details of a package | `composer reinstall`     |
 
 *Composer Info* also shows whether PHP on the command line meets the requirements
@@ -63,7 +65,9 @@ of all packages (`composer check-platform-reqs`).
 ## How packages are changed
 
 1. Composer runs with `--dry-run`, and the module shows what would change. For
-   commands without a dry run the module only asks for confirmation.
+   commands without a dry run the module only asks for confirmation. The preview
+   warns if files of an affected package were changed on the server
+   (`composer status`), because Composer overwrites them.
 2. After you confirm, Composer makes the changes.
 3. `typo3 extension:setup` runs after an install, update or restore.
 4. All TYPO3 caches are flushed, except after clearing the cache of Composer.

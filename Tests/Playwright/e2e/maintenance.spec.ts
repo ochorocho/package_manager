@@ -111,4 +111,52 @@ test.describe('Package Manager maintenance', () => {
         await expect(page.locator('body')).toContainText('Stopped by the test', { timeout: 60000 });
         expect(bodies[0]).toMatch(/dev\W+(true|1)/);
     });
+
+    test('Raising the minimum versions is previewed', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Raise minimum versions' }).click({ timeout: 60000 });
+
+        const modal = backend.modal.locator;
+        await expect(modal.locator('code')).toContainText('composer bump --no-interaction', { timeout: 80000 });
+        await expect(modal.locator('tbody tr', { hasText: 'b13/container' })).toContainText(/\^\d/);
+        await modal.locator('button[name="cancel"]').click();
+        await expect(modal).toBeHidden();
+    });
+
+    test('Licenses and funding links are listed', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Show licenses' }).click({ timeout: 60000 });
+
+        const licenses = frame.locator('typo3-package-manager-licenses');
+        await expect(licenses.getByRole('row', { name: /b13\/container/ })).toContainText('GPL-2.0-or-later', { timeout: 80000 });
+        await expect(licenses).toContainText(/MIT \(\d+\)/);
+        await expect(licenses.locator('a[href^="https://"]').first()).toBeVisible();
+    });
+
+    test('The preview warns about changed files', async ({ backend, page }) => {
+        await page.route(/package-manager\/remove(\?|$)/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                operation: {
+                    id: 'mocked', kind: 'remove', packages: ['b13/container'], dryRun: true, isDone: true, isOwn: true,
+                    result: {
+                        status: 'ok', success: true, command: 'composer remove', output: '', errorOutput: '',
+                        parsed: { operations: [{ action: 'removing', package: 'b13/container', version: '3' }], warnings: [], errors: [], summary: '1 to remove' },
+                        localChanges: { 'b13/container': ['./Classes/Changed.php'] },
+                    },
+                },
+            }),
+        }));
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('button', { name: 'Remove b13/container' }).click();
+
+        await expect(backend.modal.locator.locator('.callout-warning', { hasText: 'Changed files will be overwritten' }))
+            .toContainText('b13/container: ./Classes/Changed.php', { timeout: 60000 });
+        await backend.modal.locator.locator('button[name="cancel"]').click();
+    });
 });

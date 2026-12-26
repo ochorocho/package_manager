@@ -28,6 +28,7 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 final readonly class PackageOperationOrchestrator
 {
     private const EXTENSION_SETUP_KINDS = ['require', 'update', 'install'];
+    private const KINDS_WITHOUT_EFFECT_ON_TYPO3 = ['clear-cache', 'bump'];
 
     public function __construct(
         private ComposerService $composerService,
@@ -36,7 +37,7 @@ final readonly class PackageOperationOrchestrator
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump' $kind
      * @param list<string> $packages Empty to update all packages
      */
     public function execute(string $kind, array $packages, bool $dryRun, OperationOptions $options = new OperationOptions()): OperationResult
@@ -52,14 +53,14 @@ final readonly class PackageOperationOrchestrator
             'reinstall' => $this->composerService->reinstallPackages($packages),
             'dump-autoload' => $this->composerService->dumpAutoload(),
             'clear-cache' => $this->composerService->clearComposerCache(),
+            'bump' => $this->composerService->bumpRequirements($dryRun),
         };
 
         $output = $composerResult->output;
         $extensionSetup = null;
         $cacheFlush = null;
 
-        // Composer's own cache does not affect TYPO3.
-        if ($composerResult->success && !$dryRun && $kind !== 'clear-cache') {
+        if ($composerResult->success && !$dryRun && !in_array($kind, self::KINDS_WITHOUT_EFFECT_ON_TYPO3, true)) {
             // Whatever the kind, composer.lock has likely changed and the
             // cached `composer outdated` snapshot is stale.
             $this->cache->flushByTag(ComposerService::CACHE_TAG_OUTDATED);
@@ -80,7 +81,17 @@ final readonly class PackageOperationOrchestrator
             extensionSetup: $extensionSetup,
             cacheFlush: $cacheFlush,
             combinedOutput: $output,
+            localChanges: $dryRun && $this->replacesFiles($composerResult) ? $this->composerService->getLocalChanges() : null,
         );
+    }
+
+    /**
+     * True if installed packages are updated or removed
+     */
+    private function replacesFiles(ComposerResult $result): bool
+    {
+        return $result->success
+            && preg_match('/^\s*- (?:Upgrading|Updating|Downgrading|Removing) /m', $result->output . "\n" . $result->errorOutput) === 1;
     }
 
     private function formatStep(string $title, ComposerResult $result): string

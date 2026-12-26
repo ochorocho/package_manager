@@ -15,6 +15,7 @@ final readonly class OperationResult
 {
     /**
      * @param list<string> $packages
+     * @param array<string, list<string>>|null $localChanges Changed files by package, null if not checked
      */
     public function __construct(
         public string $kind,
@@ -23,6 +24,7 @@ final readonly class OperationResult
         public ?ComposerResult $extensionSetup,
         public ?ComposerResult $cacheFlush,
         public string $combinedOutput,
+        public ?array $localChanges = null,
     ) {}
 
     public function ranExtensionSetup(): bool

@@ -19,6 +19,7 @@ use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\DiagnosisService;
+use Ochorocho\PackageManager\Service\LicenseService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
@@ -66,6 +67,22 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
 
         self::assertTrue($operation['isDone']);
         self::assertSame('a/b', $operation['result']['parsed']['operations'][0]['package']);
+    }
+
+    #[Test]
+    public function onlyLocalChangesOfAffectedPackagesAreReported(): void
+    {
+        $composer = new ComposerResult(true, '', '  - Upgrading a/b (1.0 => 1.1)', 0, true);
+        $operation = $this->createOperation(OperationState::Finished)->with(
+            OperationState::Finished,
+            new OperationResult('update', [], $composer, null, null, '', ['a/b' => ['./A.php'], 'c/d' => ['./C.php']])
+        );
+        $operationService = self::createStub(BackgroundOperationService::class);
+        $operationService->method('getCurrent')->willReturn($operation);
+
+        $response = $this->createSubject(operationService: $operationService)->getOperation(new ServerRequest());
+
+        self::assertSame(['a/b' => ['./A.php']], $this->decode($response)['operation']['result']['localChanges']);
     }
 
     #[Test]
@@ -188,6 +205,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     #[Test]
     #[TestWith([['kind' => 'install'], 'install', [], true])]
     #[TestWith([['kind' => 'install', 'dryRun' => '0', 'confirmed' => '1'], 'install', [], false])]
+    #[TestWith([['kind' => 'bump'], 'bump', [], true])]
     #[TestWith([['kind' => 'reinstall', 'packages' => ['a/b'], 'confirmed' => '1'], 'reinstall', ['a/b'], false])]
     #[TestWith([['kind' => 'clear-cache', 'confirmed' => '1'], 'clear-cache', [], false])]
     public function maintenanceIsStarted(array $body, string $kind, array $packages, bool $dryRun): void
@@ -254,6 +272,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             new EnglishLabels(),
             self::createStub(DependencyService::class),
             self::createStub(DiagnosisService::class),
+            self::createStub(LicenseService::class),
             new Context(),
         );
     }

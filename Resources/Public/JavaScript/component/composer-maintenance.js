@@ -4,12 +4,12 @@ import labels from '~labels/package_manager.module';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { isBusy, runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 
-const KINDS = ['install', 'dump-autoload', 'clear-cache'];
+const KINDS = ['install', 'dump-autoload', 'clear-cache', 'bump'];
 
 /**
  * `<typo3-package-manager-composer-maintenance>`
  *
- * Actions that restore or repair the installation of the project.
+ * Actions that restore, repair or maintain the installation of the project.
  */
 export class ComposerMaintenance extends LitElement {
     static properties = {
