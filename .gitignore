@@ -10,5 +10,6 @@ test-results/
 # Its manifest is .ddev/typo3/composer.json; only the tool configs are tracked here.
 Build/*
 !Build/phpstan.neon
+!Build/phpunit.xml
 !Build/phpstan-baseline.neon
 !Build/.php-cs-fixer.dist.php

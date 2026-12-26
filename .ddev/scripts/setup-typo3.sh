@@ -8,6 +8,7 @@ BUILD="${ROOT}/Build"
 TYPO3="${BUILD}/vendor/bin/typo3"
 TEMPLATE="${ROOT}/.ddev/typo3/composer.json"
 APPLIED_TEMPLATE="${BUILD}/.composer-template.json"
+APPLIED_EXTENSION="${BUILD}/.composer-extension.json"
 ADMIN_USER=admin
 ADMIN_PASS='Password.1'
 
@@ -20,9 +21,12 @@ if [ ! -f "${BUILD}/composer.json" ] || ! cmp -s "${TEMPLATE}" "${APPLIED_TEMPLA
     cp "${TEMPLATE}" "${BUILD}/composer.json"
     composer update --working-dir="${BUILD}" --no-interaction --no-progress
     cp "${TEMPLATE}" "${APPLIED_TEMPLATE}"
+elif ! cmp -s "${ROOT}/composer.json" "${APPLIED_EXTENSION}"; then
+    composer update ochorocho/package-manager --with-all-dependencies --working-dir="${BUILD}" --no-interaction --no-progress
 elif [ ! -x "${TYPO3}" ]; then
     composer install --working-dir="${BUILD}" --no-interaction --no-progress
 fi
+cp "${ROOT}/composer.json" "${APPLIED_EXTENSION}"
 
 echo "--- node packages"
 cd "${ROOT}"

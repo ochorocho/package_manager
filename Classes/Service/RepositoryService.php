@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
-use Symfony\Component\Process\Process;
 use TYPO3\CMS\Core\Core\Environment;
 
 /**
@@ -85,21 +84,16 @@ class RepositoryService
      */
     public function addRepository(string $name, string $type, string $url): ComposerResult
     {
-        $binary = $this->composerService->resolveComposerBinary();
-
-        $process = new Process(
-            [$binary, 'config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi'],
-            Environment::getProjectPath(),
-            $this->getEnvironment()
+        $cliResult = $this->composerService->runComposer(
+            ['config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi'],
+            self::COMMAND_TIMEOUT
         );
-        $process->setTimeout(self::COMMAND_TIMEOUT);
-        $process->run();
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $cliResult->success,
+            output: $cliResult->output,
+            errorOutput: $cliResult->errorOutput,
+            exitCode: $cliResult->exitCode,
             isDryRun: false,
             command: 'composer config repositories.' . $name . ' ' . $type . ' ' . $url,
         );
@@ -116,21 +110,16 @@ class RepositoryService
      */
     public function removeRepository(string $name): ComposerResult
     {
-        $binary = $this->composerService->resolveComposerBinary();
-
-        $process = new Process(
-            [$binary, 'config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi'],
-            Environment::getProjectPath(),
-            $this->getEnvironment()
+        $cliResult = $this->composerService->runComposer(
+            ['config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi'],
+            self::COMMAND_TIMEOUT
         );
-        $process->setTimeout(self::COMMAND_TIMEOUT);
-        $process->run();
 
-        if ($process->isSuccessful()) {
+        if ($cliResult->success) {
             return new ComposerResult(
                 success: true,
-                output: $process->getOutput(),
-                errorOutput: $process->getErrorOutput(),
+                output: $cliResult->output,
+                errorOutput: $cliResult->errorOutput,
                 exitCode: 0,
                 isDryRun: false,
                 command: 'composer config --unset repositories.' . $name,
@@ -152,9 +141,9 @@ class RepositoryService
 
         return new ComposerResult(
             success: false,
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            output: $cliResult->output,
+            errorOutput: $cliResult->errorOutput,
+            exitCode: $cliResult->exitCode,
             isDryRun: false,
             command: 'composer config --unset repositories.' . $name,
         );
@@ -263,9 +252,7 @@ class RepositoryService
      */
     public function setAuth(string $type, string $host, array $credentials): ComposerResult
     {
-        $binary = $this->composerService->resolveComposerBinary();
-
-        $args = [$binary, 'config'];
+        $args = ['config'];
 
         switch ($type) {
             case 'http-basic':
@@ -331,19 +318,16 @@ class RepositoryService
         // Build display command — mask credentials
         $displayCommand = 'composer config ' . $type . '.' . $host . ' ***';
 
-        $process = new Process(
+        $cliResult = $this->composerService->runComposer(
             $args,
-            Environment::getProjectPath(),
-            $this->getEnvironment()
+            self::COMMAND_TIMEOUT
         );
-        $process->setTimeout(self::COMMAND_TIMEOUT);
-        $process->run();
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $cliResult->success,
+            output: $cliResult->output,
+            errorOutput: $cliResult->errorOutput,
+            exitCode: $cliResult->exitCode,
             isDryRun: false,
             command: $displayCommand,
         );
@@ -354,8 +338,6 @@ class RepositoryService
      */
     public function removeAuth(string $type, string $host): ComposerResult
     {
-        $binary = $this->composerService->resolveComposerBinary();
-
         $configKey = $this->resolveAuthConfigKey($type);
         if ($configKey === null) {
             return new ComposerResult(
@@ -367,19 +349,16 @@ class RepositoryService
             );
         }
 
-        $process = new Process(
-            [$binary, 'config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi'],
-            Environment::getProjectPath(),
-            $this->getEnvironment()
+        $cliResult = $this->composerService->runComposer(
+            ['config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi'],
+            self::COMMAND_TIMEOUT
         );
-        $process->setTimeout(self::COMMAND_TIMEOUT);
-        $process->run();
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $cliResult->success,
+            output: $cliResult->output,
+            errorOutput: $cliResult->errorOutput,
+            exitCode: $cliResult->exitCode,
             isDryRun: false,
             command: 'composer config --unset ' . $configKey . '.' . $host,
         );
@@ -452,19 +431,5 @@ class RepositoryService
         }
 
         return [];
-    }
-
-    /**
-     * @return array<string, string>
-     */
-    private function getEnvironment(): array
-    {
-        $env = [];
-        $composerHome = getenv('COMPOSER_HOME');
-        if ($composerHome === false) {
-            $env['COMPOSER_HOME'] = Environment::getVarPath() . '/composer';
-        }
-        $env['NO_COLOR'] = '1';
-        return $env;
     }
 }

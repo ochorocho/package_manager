@@ -39,6 +39,11 @@
             }
         }
     ],
+    "autoload-dev": {
+        "psr-4": {
+            "Ochorocho\\PackageManager\\Tests\\": "../Tests/"
+        }
+    },
     "config": {
         "allow-plugins": {
             "typo3/cms-composer-installers": true,
@@ -53,6 +58,7 @@
         }
     },
     "scripts": {
+        "ci:php:unit": "phpunit -c phpunit.xml",
         "ci:php:stan": "phpstan analyse --no-progress",
         "ci:php:cs": "php-cs-fixer fix --dry-run --diff",
         "fix:php:cs": "php-cs-fixer fix"
