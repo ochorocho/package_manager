@@ -7,10 +7,12 @@ import {
     fetchInstalledPackages,
     fetchOutdatedPackages,
 } from '@ochorocho/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { showPackageDetails } from '@ochorocho/package-manager/util/package-details-modal.js';
 import '@ochorocho/package-manager/component/security-audit.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { updateType } from '@ochorocho/package-manager/util/version.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
@@ -30,13 +32,12 @@ const UPDATE_BADGE_CLASSES = { major: 'badge-warning', minor: 'badge-info', patc
  * Auto-refreshes after any operation completes by listening for
  * `typo3:package-manager:operation-completed` on `document`.
  */
-export class InstalledList extends LitElement {
+export class InstalledList extends BusyState(LitElement) {
     static properties = {
         packages: { type: Array, state: true },
         outdated: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         loadingUpdates: { type: Boolean, state: true },
-        busy: { type: Boolean, state: true },
         error: { type: String, state: true },
         updatesError: { type: String, state: true },
         filter: { type: String, state: true },
@@ -59,10 +60,6 @@ export class InstalledList extends LitElement {
         this.selected = new Set();
         this.patchOnly = false;
         this.minimalChanges = false;
-        this.busy = isBusy();
-        this._onBusyChanged = () => {
-            this.busy = isBusy();
-        };
         this._onOperationCompleted = () => {
             this.refresh();
         };
@@ -75,14 +72,12 @@ export class InstalledList extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     async refresh() {
@@ -155,18 +150,15 @@ export class InstalledList extends LitElement {
                 detail: this.updatesError,
                 retry: () => this.refreshOutdated({ force: true }),
             }) : nothing}
-            <div class="card">
-                ${this.renderHeader(this.packages)}
-                ${this.packages.length === 0
-                    ? html`<div class="card-body"><p class="mb-0">${labels.get('installed.empty')}</p></div>`
-                    : html`
-                        ${this.renderFilter()}
-                        ${this.renderUpdateActions()}
-                        ${visible.length === 0
-                            ? html`<div class="card-body"><p class="mb-0" role="status">${labels.get('installed.filter.empty')}</p></div>`
-                            : this.renderTable(visible)}
-                    `}
-            </div>
+            ${this.renderCard(this.packages.length === 0
+                ? html`<div class="card-body"><p class="mb-0">${labels.get('installed.empty')}</p></div>`
+                : html`
+                    ${this.renderFilter()}
+                    ${this.renderUpdateActions()}
+                    ${visible.length === 0
+                        ? html`<div class="card-body"><p class="mb-0" role="status">${labels.get('installed.filter.empty')}</p></div>`
+                        : this.renderTable(visible)}
+                `)}
         `;
     }
 
@@ -216,35 +208,30 @@ export class InstalledList extends LitElement {
         `;
     }
 
-    renderHeader(extensions) {
-        return html`
-            <div class="card-header">
-                <div class="card-icon">
-                    <typo3-backend-icon identifier="actions-folder" size="small"></typo3-backend-icon>
-                </div>
-                <div class="card-header-body">
-                    <h2 class="card-title">${labels.get('installed.card.title')}</h2>
-                    <span class="card-subtitle">
-                        ${labels.get('installed.card.subtitle', [extensions.length])}
-                        ${this.loadingUpdates ? html`
-                            <span class="ms-2" role="status">
-                                <typo3-backend-spinner size="small"></typo3-backend-spinner>
-                                <small>${labels.get('installed.updates.checking')}</small>
-                            </span>
-                        ` : nothing}
+    renderCard(content) {
+        return renderCard({
+            icon: 'actions-folder',
+            title: labels.get('installed.card.title'),
+            subtitle: html`
+                ${labels.get('installed.card.subtitle', [this.packages.length])}
+                ${this.loadingUpdates ? html`
+                    <span class="ms-2" role="status">
+                        <typo3-backend-spinner size="small"></typo3-backend-spinner>
+                        <small>${labels.get('installed.updates.checking')}</small>
                     </span>
-                </div>
-                <div class="card-header-actions">
-                    <button type="button" class="btn btn-default btn-sm"
-                        title="${labels.get('installed.updates.button.title')}"
-                        @click=${() => this.refreshOutdated({ force: true })}
-                        ?disabled=${this.loadingUpdates}>
-                        <typo3-backend-icon identifier="actions-refresh" size="small"></typo3-backend-icon>
-                        ${labels.get('installed.updates.button')}
-                    </button>
-                </div>
-            </div>
-        `;
+                ` : nothing}
+            `,
+            actions: html`
+                <button type="button" class="btn btn-default btn-sm"
+                    title="${labels.get('installed.updates.button.title')}"
+                    @click=${() => this.refreshOutdated({ force: true })}
+                    ?disabled=${this.loadingUpdates}>
+                    <typo3-backend-icon identifier="actions-refresh" size="small"></typo3-backend-icon>
+                    ${labels.get('installed.updates.button')}
+                </button>
+            `,
+            content,
+        });
     }
 
     renderTable(extensions) {

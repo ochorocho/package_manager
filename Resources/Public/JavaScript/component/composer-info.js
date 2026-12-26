@@ -2,13 +2,15 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { downloadComposer, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
 import '@ochorocho/package-manager/component/composer-maintenance.js';
 import '@ochorocho/package-manager/component/licenses.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { formatAge, formatDate } from '@ochorocho/package-manager/util/format.js';
-import { isBusy, runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { openFormModal } from '@ochorocho/package-manager/modal/form-modal.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
@@ -20,12 +22,11 @@ import { renderError, renderLoading } from '@ochorocho/package-manager/util/view
  * connect — the shell only has to drop this element into the DOM when
  * the user activates the Composer Info tab.
  */
-export class ComposerInfoPanel extends LitElement {
+export class ComposerInfoPanel extends BusyState(LitElement) {
     static properties = {
         info: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
-        busy: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -33,11 +34,7 @@ export class ComposerInfoPanel extends LitElement {
         this.info = null;
         this.loading = false;
         this.error = null;
-        this.busy = isBusy();
         this._onOperationCompleted = () => this.refresh();
-        this._onBusyChanged = () => {
-            this.busy = isBusy();
-        };
     }
 
     createRenderRoot() {
@@ -47,14 +44,12 @@ export class ComposerInfoPanel extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     async refresh() {
@@ -101,16 +96,10 @@ export class ComposerInfoPanel extends LitElement {
     renderBinaryCard(info, binary) {
         return html`
             <div class="col-md-6">
-                <div class="card mb-4">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <typo3-backend-icon identifier="actions-package" size="small"></typo3-backend-icon>
-                        </div>
-                        <div class="card-header-body">
-                            <h2 class="card-title">${labels.get('composerInfo.binary.title')}</h2>
-                        </div>
-                    </div>
-                    <div class="card-body">
+                ${renderCard({
+                    icon: 'actions-package',
+                    title: labels.get('composerInfo.binary.title'),
+                    body: html`
                         <dl class="row mb-0">
                             <dt class="col-sm-5">${labels.get('composerInfo.binary.status')}</dt>
                             <dd class="col-sm-7">
@@ -159,8 +148,8 @@ export class ComposerInfoPanel extends LitElement {
                             <button type="button" class="btn btn-primary" name="download-composer" ?disabled=${this.busy}
                                 @click=${() => this.confirmDownload(info.downloadPath)}>${labels.get('composerInfo.binary.download.button')}</button>
                         `}
-                    </div>
-                </div>
+                    `,
+                })}
             </div>
         `;
     }
@@ -210,16 +199,10 @@ export class ComposerInfoPanel extends LitElement {
     renderDiagnosticsCard(diag) {
         return html`
             <div class="col-md-6">
-                <div class="card mb-4">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <typo3-backend-icon identifier="actions-check" size="small"></typo3-backend-icon>
-                        </div>
-                        <div class="card-header-body">
-                            <h2 class="card-title">${labels.get('composerInfo.diagnostics.title')}</h2>
-                        </div>
-                    </div>
-                    <div class="card-body">
+                ${renderCard({
+                    icon: 'actions-check',
+                    title: labels.get('composerInfo.diagnostics.title'),
+                    body: html`
                         <dl class="row mb-3">
                             <dt class="col-sm-5">${labels.get('composerInfo.diagnostics.composerJson')}</dt>
                             <dd class="col-sm-7">
@@ -259,8 +242,8 @@ export class ComposerInfoPanel extends LitElement {
                                 `)}
                             </div>
                         ` : nothing}
-                    </div>
-                </div>
+                    `,
+                })}
             </div>
         `;
     }
@@ -283,29 +266,21 @@ export class ComposerInfoPanel extends LitElement {
     }
 
     renderProtectedPackagesCard(protectedPackages) {
-        return html`
-            <div class="card mb-4">
-                <div class="card-header">
-                    <div class="card-icon">
-                        <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
-                    </div>
-                    <div class="card-header-body">
-                        <h2 class="card-title">${labels.get('composerInfo.protected.title')}</h2>
-                        <span class="card-subtitle">${labels.get('composerInfo.protected.subtitle')}</span>
-                    </div>
+        return renderCard({
+            icon: 'actions-lock',
+            title: labels.get('composerInfo.protected.title'),
+            subtitle: labels.get('composerInfo.protected.subtitle'),
+            body: html`
+                <div class="d-flex flex-wrap gap-2">
+                    ${protectedPackages.map((pkg) => html`
+                        <span class="badge badge-warning">
+                            <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
+                            ${pkg}
+                        </span>
+                    `)}
                 </div>
-                <div class="card-body">
-                    <div class="d-flex flex-wrap gap-2">
-                        ${protectedPackages.map((pkg) => html`
-                            <span class="badge badge-warning">
-                                <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
-                                ${pkg}
-                            </span>
-                        `)}
-                    </div>
-                </div>
-            </div>
-        `;
+            `,
+        });
     }
 
     renderDryRunCallout() {

@@ -2,6 +2,7 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchDependencyTree } from '@ochorocho/package-manager/api/composer-api.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
@@ -114,49 +115,41 @@ export class DependencyTreePanel extends LitElement {
             return renderLoading(labels.get('dependencyTree.loading'));
         }
 
-        return html`
-            <div>
-                <div class="card">
-                    <div class="card-header">
-                        <div class="card-icon">
-                            <typo3-backend-icon identifier="apps-pagetree-root" size="small"></typo3-backend-icon>
-                        </div>
-                        <div class="card-header-body">
-                            <h2 class="card-title">${labels.get('dependencyTree.title')}</h2>
-                            <span class="card-subtitle">${labels.get('dependencyTree.subtitle', [this.packages.length])}</span>
-                        </div>
-                        <div class="card-header-actions">
-                            <div class="btn-group" role="group">
-                                <button type="button" class="btn btn-default btn-sm"
-                                    @click=${() => this.expandAll()}
-                                    title="${labels.get('dependencyTree.expandAll.title')}">
-                                    <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
-                                    ${labels.get('dependencyTree.expandAll')}
-                                </button>
-                                <button type="button" class="btn btn-default btn-sm"
-                                    @click=${() => this.expandFirstLevel()}
-                                    title="${labels.get('dependencyTree.level1.title')}">
-                                    <typo3-backend-icon identifier="actions-caret-down" size="small"></typo3-backend-icon>
-                                    ${labels.get('dependencyTree.level1')}
-                                </button>
-                                <button type="button" class="btn btn-default btn-sm"
-                                    @click=${() => this.collapseAll()}
-                                    title="${labels.get('dependencyTree.collapse.title')}">
-                                    <typo3-backend-icon identifier="actions-minus" size="small"></typo3-backend-icon>
-                                    ${labels.get('dependencyTree.collapse')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="card-body pm-scroll-600">
-                        <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}"
-                            @keydown=${(e) => this.handleKeydown(e)}>
-                            ${this.packages.map((pkg) => this.renderTreeNode(pkg, 1))}
-                        </div>
+        return renderCard({
+            icon: 'apps-pagetree-root',
+            title: labels.get('dependencyTree.title'),
+            subtitle: labels.get('dependencyTree.subtitle', [this.packages.length]),
+            actions: html`
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-default btn-sm"
+                        @click=${() => this.expandAll()}
+                        title="${labels.get('dependencyTree.expandAll.title')}">
+                        <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
+                        ${labels.get('dependencyTree.expandAll')}
+                    </button>
+                    <button type="button" class="btn btn-default btn-sm"
+                        @click=${() => this.expandFirstLevel()}
+                        title="${labels.get('dependencyTree.level1.title')}">
+                        <typo3-backend-icon identifier="actions-caret-down" size="small"></typo3-backend-icon>
+                        ${labels.get('dependencyTree.level1')}
+                    </button>
+                    <button type="button" class="btn btn-default btn-sm"
+                        @click=${() => this.collapseAll()}
+                        title="${labels.get('dependencyTree.collapse.title')}">
+                        <typo3-backend-icon identifier="actions-minus" size="small"></typo3-backend-icon>
+                        ${labels.get('dependencyTree.collapse')}
+                    </button>
+                </div>
+            `,
+            content: html`
+                <div class="card-body pm-scroll-600">
+                    <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}"
+                        @keydown=${(e) => this.handleKeydown(e)}>
+                        ${this.packages.map((pkg) => this.renderTreeNode(pkg, 1))}
                     </div>
                 </div>
-            </div>
-        `;
+            `,
+        });
     }
 
     /**

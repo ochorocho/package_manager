@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Dto;
 
+use Ochorocho\PackageManager\Cli\CliResult;
+
 /**
  * Data transfer object for composer operation results
  */
@@ -17,6 +19,16 @@ readonly class ComposerResult
         public bool $isDryRun,
         public string $command = '',
     ) {}
+
+    public static function fromCliResult(CliResult $result, string $command = '', bool $isDryRun = false): self
+    {
+        return new self($result->success, $result->output, $result->errorOutput, $result->exitCode, $isDryRun, $command);
+    }
+
+    public static function failure(string $message): self
+    {
+        return new self(false, '', $message, 1, false);
+    }
 
     /**
      * @return array<string, mixed>

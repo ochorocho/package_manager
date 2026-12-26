@@ -1,8 +1,8 @@
 import { html, LitElement, nothing } from 'lit';
-import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchDiagnosis } from '@ochorocho/package-manager/api/composer-api.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
@@ -44,24 +44,16 @@ export class ComposerDiagnosis extends LitElement {
     }
 
     render() {
-        return html`
-            <div class="card mb-4">
-                <div class="card-header">
-                    <div class="card-icon">
-                        <typo3-backend-icon identifier="actions-check" size="small"></typo3-backend-icon>
-                    </div>
-                    <div class="card-header-body">
-                        <h2 class="card-title">${labels.get('diagnosis.title')}</h2>
-                        <span class="card-subtitle">${labels.get('diagnosis.description')}</span>
-                    </div>
-                </div>
-                <div class="card-body">
-                    <button type="button" class="btn btn-default" name="diagnose"
-                        ?disabled=${this.running} @click=${() => this.run()}>${labels.get('diagnosis.button')}</button>
-                    <div class="mt-3" role="status">${this.renderResult()}</div>
-                </div>
-            </div>
-        `;
+        return renderCard({
+            icon: 'actions-check',
+            title: labels.get('diagnosis.title'),
+            subtitle: labels.get('diagnosis.description'),
+            body: html`
+                <button type="button" class="btn btn-default" name="diagnose"
+                    ?disabled=${this.running} @click=${() => this.run()}>${labels.get('diagnosis.button')}</button>
+                <div class="mt-3" role="status">${this.renderResult()}</div>
+            `,
+        });
     }
 
     renderResult() {

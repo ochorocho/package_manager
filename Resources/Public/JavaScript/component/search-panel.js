@@ -10,8 +10,10 @@ import {
     fetchSuggestions,
     searchPackages,
 } from '@ochorocho/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { EVENTS, SEARCH_DEBOUNCE_MS } from '@ochorocho/package-manager/util/constants.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
@@ -27,7 +29,7 @@ const SESSION_KEY = 'package-manager.search';
  * page after any operation completes so installed-state badges stay
  * accurate.
  */
-export class SearchPanel extends LitElement {
+export class SearchPanel extends BusyState(LitElement) {
     static properties = {
         query: { type: String, state: true },
         packagistResults: { type: Array, state: true },
@@ -37,7 +39,6 @@ export class SearchPanel extends LitElement {
         page: { type: Number, state: true },
         totalPages: { type: Number, state: true },
         loading: { type: Boolean, state: true },
-        busy: { type: Boolean, state: true },
         error: { type: String, state: true },
         extensionsOnly: { type: Boolean, state: true },
         dev: { type: Boolean, state: true },
@@ -57,10 +58,6 @@ export class SearchPanel extends LitElement {
         this.extensionsOnly = true;
         this.dev = false;
         this._requestId = 0;
-        this.busy = isBusy();
-        this._onBusyChanged = () => {
-            this.busy = isBusy();
-        };
         this._debounceHandle = null;
         this._onOperationCompleted = (event) => {
             if (event.detail?.success && this.query.length >= 2) {
@@ -76,7 +73,6 @@ export class SearchPanel extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.restoreSearch();
     }
 
@@ -97,7 +93,6 @@ export class SearchPanel extends LitElement {
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         if (this._debounceHandle !== null) {
             clearTimeout(this._debounceHandle);
         }
@@ -320,50 +315,28 @@ export class SearchPanel extends LitElement {
 
         const subtitle = this.sources.map((s) => `${s.label} (${s.count})`).join(', ');
 
-        return html`
-            <div class="card mb-4">
-                ${this.renderResultsCardHeader(subtitle)}
-                <div class="table-fit">
-                    <table class="table table-striped table-hover mb-0">
-                        <thead>
-                            <tr>
-                                <th>${labels.get('search.column.package')}</th>
-                                <th>${labels.get('search.column.description')}</th>
-                                <th>${labels.get('search.column.source')}</th>
-                                <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${repeat(allResults, (pkg) => pkg._source + '/' + pkg.name, (pkg) => this.renderRow(pkg))}
-                        </tbody>
-                    </table>
-                </div>
-                ${this.totalPages > 1 ? this.renderPagination() : nothing}
+        return this.renderResultsCard(html`
+            <div class="table-fit">
+                <table class="table table-striped table-hover mb-0">
+                    <thead>
+                        <tr>
+                            <th>${labels.get('search.column.package')}</th>
+                            <th>${labels.get('search.column.description')}</th>
+                            <th>${labels.get('search.column.source')}</th>
+                            <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${repeat(allResults, (pkg) => pkg._source + '/' + pkg.name, (pkg) => this.renderRow(pkg))}
+                    </tbody>
+                </table>
             </div>
-        `;
+            ${this.totalPages > 1 ? this.renderPagination() : nothing}
+        `, subtitle);
     }
 
-    renderResultsCard(body) {
-        return html`
-            <div class="card mb-4">
-                ${this.renderResultsCardHeader()}
-                ${body}
-            </div>
-        `;
-    }
-
-    renderResultsCardHeader(subtitle = '') {
-        return html`
-            <div class="card-header">
-                <div class="card-icon">
-                    <typo3-backend-icon identifier="actions-search" size="small"></typo3-backend-icon>
-                </div>
-                <div class="card-header-body">
-                    <h2 class="card-title">${labels.get('search.results.title')}</h2>
-                    ${subtitle ? html`<span class="card-subtitle">${subtitle}</span>` : nothing}
-                </div>
-            </div>
-        `;
+    renderResultsCard(content, subtitle = '') {
+        return renderCard({ icon: 'actions-search', title: labels.get('search.results.title'), subtitle, content });
     }
 
     renderRow(pkg) {

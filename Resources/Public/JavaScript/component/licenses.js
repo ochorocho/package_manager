@@ -1,8 +1,8 @@
 import { html, LitElement, nothing } from 'lit';
-import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchLicenses } from '@ochorocho/package-manager/api/composer-api.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
@@ -45,25 +45,17 @@ export class Licenses extends LitElement {
     }
 
     render() {
-        return html`
-            <div class="card mb-4">
-                <div class="card-header">
-                    <div class="card-icon">
-                        <typo3-backend-icon identifier="actions-list" size="small"></typo3-backend-icon>
-                    </div>
-                    <div class="card-header-body">
-                        <h2 class="card-title">${labels.get('licenses.title')}</h2>
-                        <span class="card-subtitle">${labels.get('licenses.description')}</span>
-                    </div>
-                </div>
-                <div class="card-body">
-                    <button type="button" class="btn btn-default" name="licenses"
-                        ?disabled=${this.loading} @click=${() => this.load()}>${labels.get('licenses.button')}</button>
-                    <div class="mt-3" role="status">${this.renderStatus()}</div>
-                    ${this.overview && !this.loading ? this.renderTable(this.overview.packages) : nothing}
-                </div>
-            </div>
-        `;
+        return renderCard({
+            icon: 'actions-list',
+            title: labels.get('licenses.title'),
+            subtitle: labels.get('licenses.description'),
+            body: html`
+                <button type="button" class="btn btn-default" name="licenses"
+                    ?disabled=${this.loading} @click=${() => this.load()}>${labels.get('licenses.button')}</button>
+                <div class="mt-3" role="status">${this.renderStatus()}</div>
+                ${this.overview && !this.loading ? this.renderTable(this.overview.packages) : nothing}
+            `,
+        });
     }
 
     renderStatus() {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Controller;
 
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
+use Ochorocho\PackageManager\Dto\AuthType;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
 use Ochorocho\PackageManager\Dto\OperationOptions;
@@ -608,6 +609,7 @@ class PackageManagerAjaxController
             'status' => 'ok',
             'repositories' => $this->repositoryService->listRepositories(),
             'auth' => $this->repositoryService->listAuth(),
+            'authTypes' => array_map(static fn(AuthType $type): array => $type->toArray(), AuthType::cases()),
         ]);
     }
 

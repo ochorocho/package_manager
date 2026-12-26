@@ -21,6 +21,8 @@ class PackagistService
     private const PACKAGIST_PACKAGE_URL = 'https://packagist.org/packages/%s.json';
     private const CACHE_TTL = 3600; // 1 hour
     private const PER_PAGE = 15;
+    private const MAX_VERSIONS = 20;
+    private const TIMEOUT = 10;
 
     public function __construct(
         private readonly RequestFactory $requestFactory,
@@ -43,219 +45,108 @@ class PackagistService
      */
     public function search(string $query, int $page = 1, string $type = ''): array
     {
-        if (!$this->repositoryService->isPackagistEnabled()) {
-            return $this->emptySearchResult($page);
-        }
-
-        $cacheKey = $this->buildCacheKey('search', $query, (string)$page, $type);
-
-        // Check cache first
-        $cached = $this->cache->get($cacheKey);
-        if ($cached !== false) {
-            return $cached;
-        }
-
-        $params = [
-            'q' => $query,
-            'per_page' => self::PER_PAGE,
-            'page' => max(1, $page),
-        ];
-        if ($type !== '') {
-            $params['type'] = $type;
-        }
-
-        $url = self::PACKAGIST_SEARCH_URL . '?' . http_build_query($params);
-
-        try {
-            $response = $this->requestFactory->request($url, 'GET', [
-                'timeout' => 10,
-                'headers' => [
-                    'Accept' => 'application/json',
-                    'User-Agent' => 'TYPO3-PackageManager/1.0',
-                ],
-            ]);
-
-            if ($response->getStatusCode() !== 200) {
-                $this->logger->warning('Packagist API returned non-200 status', [
-                    'status' => $response->getStatusCode(),
-                    'url' => $url,
-                ]);
-                return $this->emptySearchResult($page);
-            }
-
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-
-            if (!is_array($data)) {
-                $this->logger->warning('Packagist API returned invalid JSON');
-                return $this->emptySearchResult($page);
-            }
-
-            $packages = [];
-            foreach ($data['results'] ?? [] as $packageData) {
-                $packages[] = PackageInfo::fromPackagistSearch($packageData);
-            }
-
-            $total = (int)($data['total'] ?? 0);
-            $result = [
-                'packages' => $packages,
-                'total' => $total,
+        $page = max(1, $page);
+        $data = $this->repositoryService->isPackagistEnabled() ? $this->getCached(
+            $this->buildCacheKey('search', $query, (string)$page, $type),
+            'packagist_search',
+            self::PACKAGIST_SEARCH_URL . '?' . http_build_query([
+                'q' => $query,
+                'per_page' => self::PER_PAGE,
                 'page' => $page,
-                'perPage' => self::PER_PAGE,
-                'totalPages' => (int)ceil($total / self::PER_PAGE),
-            ];
+                ...($type !== '' ? ['type' => $type] : []),
+            ])
+        ) : [];
+        $total = (int)($data['total'] ?? 0);
 
-            // Cache the result
-            $this->cache->set($cacheKey, $result, ['packagist_search'], self::CACHE_TTL);
-
-            return $result;
-        } catch (\Throwable $e) {
-            $this->logger->error('Packagist API error', [
-                'exception' => $e->getMessage(),
-                'url' => $url,
-            ]);
-            return $this->emptySearchResult($page);
-        }
+        return [
+            'packages' => array_map(PackageInfo::fromPackagistSearch(...), array_values((array)($data['results'] ?? []))),
+            'total' => $total,
+            'page' => $page,
+            'perPage' => self::PER_PAGE,
+            'totalPages' => (int)ceil($total / self::PER_PAGE),
+        ];
     }
 
     /**
-     * Get suggested packages for a specific package from Packagist
-     *
-     * Returns suggestions from the latest stable version.
+     * Get suggested packages of the latest stable version
      *
      * @return array<string, string> Package name => description
      */
     public function getPackageSuggestions(string $packageName): array
     {
-        $cacheKey = $this->buildCacheKey('suggestions', $packageName);
-
-        // Check cache first
-        $cached = $this->cache->get($cacheKey);
-        if ($cached !== false) {
-            return $cached;
-        }
-
-        $url = sprintf(self::PACKAGIST_PACKAGE_URL, $packageName);
-
-        try {
-            $response = $this->requestFactory->request($url, 'GET', [
-                'timeout' => 10,
-                'headers' => [
-                    'Accept' => 'application/json',
-                    'User-Agent' => 'TYPO3-PackageManager/1.0',
-                ],
-            ]);
-
-            if ($response->getStatusCode() !== 200) {
-                return [];
-            }
-
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-
-            if (!is_array($data)) {
-                return [];
-            }
-
-            $package = $data['package'] ?? $data;
-            $versions = $package['versions'] ?? [];
-
-            // Find suggestions from the first non-dev version
-            $suggestions = [];
-            foreach ($versions as $versionKey => $versionData) {
-                // Skip dev versions
-                if (str_starts_with($versionKey, 'dev-')) {
-                    continue;
-                }
-                // Get suggestions from this version
-                $suggestions = $versionData['suggest'] ?? [];
-                break;
-            }
-
-            // Cache the result
-            $this->cache->set($cacheKey, $suggestions, ['packagist_suggestions'], self::CACHE_TTL);
-
-            return $suggestions;
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to get package suggestions', [
-                'exception' => $e->getMessage(),
-                'package' => $packageName,
-            ]);
-            return [];
-        }
+        return $this->getPackage($packageName)['suggestions'] ?? [];
     }
 
     /**
-     * Get available versions for a package from Packagist
-     *
-     * Returns version information including PHP and TYPO3 requirements.
-     * Limited to the 20 most recent versions.
+     * Get the most recent versions with their PHP and TYPO3 requirements
      *
      * @return array<string, array{version: string, time: string, php: string, typo3: string}>
      */
     public function getPackageVersions(string $packageName): array
     {
-        $cacheKey = $this->buildCacheKey('versions', $packageName);
+        return $this->getPackage($packageName)['versions'] ?? [];
+    }
 
-        // Check cache first
-        $cached = $this->cache->get($cacheKey);
-        if ($cached !== false) {
+    /**
+     * Only what is needed is cached, some answers have several megabytes.
+     *
+     * @return array<string, mixed>
+     */
+    private function getPackage(string $packageName): array
+    {
+        return $this->getCached(
+            $this->buildCacheKey('package', $packageName),
+            'packagist_package',
+            sprintf(self::PACKAGIST_PACKAGE_URL, $packageName),
+            function (array $data): array {
+                $allVersions = array_filter((array)($data['package']['versions'] ?? []), is_array(...));
+                $stable = array_filter($allVersions, static fn(string|int $version): bool => !str_starts_with((string)$version, 'dev-'), ARRAY_FILTER_USE_KEY);
+                $versions = [];
+                foreach (array_slice($allVersions, 0, self::MAX_VERSIONS, true) as $version => $versionData) {
+                    $versions[$version] = [
+                        'version' => (string)$version,
+                        'time' => $versionData['time'] ?? '',
+                        'php' => $versionData['require']['php'] ?? '',
+                        'typo3' => $this->extractTypo3Requirement($versionData['require'] ?? []),
+                    ];
+                }
+
+                return ['versions' => $versions, 'suggestions' => (array)(reset($stable)['suggest'] ?? [])];
+            }
+        );
+    }
+
+    /**
+     * Failed requests are logged and not cached
+     *
+     * @param (callable(array<string, mixed>): array<string, mixed>)|null $reduce
+     * @return array<string, mixed> Empty if the request failed
+     */
+    private function getCached(string $identifier, string $tag, string $url, ?callable $reduce = null): array
+    {
+        $cached = $this->cache->get($identifier);
+        if (is_array($cached)) {
             return $cached;
         }
 
-        $url = sprintf(self::PACKAGIST_PACKAGE_URL, $packageName);
-
         try {
             $response = $this->requestFactory->request($url, 'GET', [
-                'timeout' => 10,
-                'headers' => [
-                    'Accept' => 'application/json',
-                    'User-Agent' => 'TYPO3-PackageManager/1.0',
-                ],
+                'timeout' => self::TIMEOUT,
+                'headers' => ['Accept' => 'application/json', 'User-Agent' => 'TYPO3-PackageManager/1.0'],
             ]);
-
-            if ($response->getStatusCode() !== 200) {
-                return [];
-            }
-
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-
-            if (!is_array($data)) {
-                return [];
-            }
-
-            $package = $data['package'] ?? $data;
-            $rawVersions = $package['versions'] ?? [];
-
-            // Extract relevant version info, limit to latest 20 versions
-            $versions = [];
-            $count = 0;
-            foreach ($rawVersions as $versionKey => $versionData) {
-                if ($count >= 20) {
-                    break;
-                }
-
-                $versions[$versionKey] = [
-                    'version' => $versionKey,
-                    'time' => $versionData['time'] ?? '',
-                    'php' => $versionData['require']['php'] ?? '',
-                    'typo3' => $this->extractTypo3Requirement($versionData['require'] ?? []),
-                ];
-                $count++;
-            }
-
-            // Cache the result
-            $this->cache->set($cacheKey, $versions, ['packagist_versions'], self::CACHE_TTL);
-
-            return $versions;
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
         } catch (\Throwable $e) {
-            $this->logger->error('Failed to get package versions', [
-                'exception' => $e->getMessage(),
-                'package' => $packageName,
-            ]);
+            $this->logger->error('Packagist API error', ['exception' => $e, 'url' => $url]);
             return [];
         }
+        if ($response->getStatusCode() !== 200 || !is_array($data)) {
+            $this->logger->warning('Unexpected answer of the Packagist API', ['status' => $response->getStatusCode(), 'url' => $url]);
+            return [];
+        }
+        $data = $reduce === null ? $data : $reduce($data);
+        $this->cache->set($identifier, $data, [$tag], self::CACHE_TTL);
+
+        return $data;
     }
 
     /**
@@ -277,39 +168,11 @@ class PackagistService
     public function clearCache(): void
     {
         $this->cache->flushByTag('packagist_search');
-        $this->cache->flushByTag('packagist_versions');
-        $this->cache->flushByTag('packagist_suggestions');
+        $this->cache->flushByTag('packagist_package');
     }
 
-    /**
-     * Build a cache key for the given parameters
-     */
     private function buildCacheKey(string $type, string ...$parts): string
     {
-        $key = 'packagist_' . $type . '_' . md5(implode('_', $parts));
-        // Cache keys must match /^[a-zA-Z0-9_%\\-&]+$/
-        return preg_replace('/[^a-zA-Z0-9_%\\-&]/', '_', $key);
-    }
-
-    /**
-     * Return an empty search result structure
-     *
-     * @return array{
-     *     packages: list<never>,
-     *     total: int,
-     *     page: int,
-     *     perPage: int,
-     *     totalPages: int
-     * }
-     */
-    private function emptySearchResult(int $page): array
-    {
-        return [
-            'packages' => [],
-            'total' => 0,
-            'page' => $page,
-            'perPage' => self::PER_PAGE,
-            'totalPages' => 0,
-        ];
+        return 'packagist_' . $type . '_' . md5(implode('_', $parts));
     }
 }
