@@ -4,6 +4,7 @@ import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
+import { mountPackageTools } from '@ochorocho/package-manager/modal/package-tools.js';
 import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
 
 /**
@@ -86,6 +87,8 @@ export async function showPackageDetails(packageName) {
                 ` : nothing}
             </dl>
 
+            <div class="pm-package-tools"></div>
+
             ${versionEntries.length > 0 ? html`
                 <h2 class="h5 mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h2>
                 <div class="pm-bordered pm-scroll-200" tabindex="0" role="region" aria-label="${labels.get('packageDetails.availableVersions')}">
@@ -124,7 +127,7 @@ export async function showPackageDetails(packageName) {
         </div>
     `;
 
-    Modal.advanced({
+    const modal = Modal.advanced({
         title: labels.get('packageDetails.title', [packageName]),
         content: modalContent,
         size: Modal.sizes.large,
@@ -138,4 +141,10 @@ export async function showPackageDetails(packageName) {
             },
         ],
     });
+    modal.addEventListener('typo3-modal-shown', () => mountPackageTools({
+        modal,
+        mountPoint: modal.querySelector('.pm-package-tools'),
+        packageName,
+        versions: versionEntries.map(([, { version }]) => version),
+    }), { once: true });
 }

@@ -7,12 +7,14 @@ namespace Ochorocho\PackageManager\Tests\Unit\Controller;
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Controller\PackageManagerAjaxController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
@@ -54,6 +56,11 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
         yield 'no package' => ['requirePackage', [], 400];
         yield 'option instead of a package' => ['requirePackage', ['packages' => ['a/b', '--working-dir=/tmp']], 400];
         yield 'update with wildcard' => ['updatePackage', ['packages' => ['typo3/*']], 400];
+        yield 'update to a version' => ['updatePackage', ['packages' => ['a/b:2.0']], 400];
+        yield 'option instead of a version' => ['requirePackage', ['packages' => ['a/b:--working-dir=/tmp']], 400];
+        yield 'empty version' => ['requirePackage', ['packages' => ['a/b:']], 400];
+        yield 'installation of all packages' => ['requirePackage', ['all' => 'true'], 400];
+        yield 'removal of all packages' => ['removePackage', ['all' => 'true'], 400];
         yield 'removal with wildcard' => ['removePackage', ['packages' => ['typo3/cms-*']], 400];
         yield 'removal of a protected package' => ['removePackage', ['packages' => ['typo3/cms-core']], 403];
         yield 'removal of a protected package in other case' => ['removePackage', ['packages' => ['a/b', 'TYPO3/cms-core']], 403];
@@ -81,10 +88,47 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     #[Test]
     #[TestWith(['getPackageInfo'])]
     #[TestWith(['getPackageSuggestions'])]
+    #[TestWith(['getDependents'])]
+    #[TestWith(['getBlockers'])]
     public function readingEndpointsRejectInvalidPackageNames(string $action): void
     {
         $response = $this->createSubject(self::createStub(ComposerService::class))
             ->{$action}((new ServerRequest())->withQueryParams(['package' => '../../etc']));
+
+        self::assertSame(400, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function versionIsPassedToComposer(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->expects(self::once())->method('requirePackages')
+            ->with(['a/b:^2.0 || ^3.0'], true)
+            ->willReturn(new ComposerResult(true, '', '', 0, true));
+
+        $this->createSubject($composerService)
+            ->requirePackage((new ServerRequest())->withParsedBody(['packages' => ['a/b:^2.0 || ^3.0']]));
+    }
+
+    #[Test]
+    public function allPackagesAreUpdatedWithOptions(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->expects(self::once())->method('updatePackages')
+            ->with([], true, new UpdateOptions(patchOnly: true))
+            ->willReturn(new ComposerResult(true, '', '', 0, true));
+
+        $response = $this->createSubject($composerService)
+            ->updatePackage((new ServerRequest())->withParsedBody(['all' => 'true', 'patchOnly' => 'true']));
+
+        self::assertSame(200, $response->getStatusCode());
+    }
+
+    #[Test]
+    public function blockersNeedAValidVersion(): void
+    {
+        $response = $this->createSubject(self::createStub(ComposerService::class))
+            ->getBlockers((new ServerRequest())->withQueryParams(['package' => 'a/b', 'version' => '--locked']));
 
         self::assertSame(400, $response->getStatusCode());
     }
@@ -126,6 +170,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             new ComposerOutputParser(new EnglishLabels()),
             $lock ?? new OperationLock(new LockFactory()),
             new EnglishLabels(),
+            self::createStub(DependencyService::class),
         );
     }
 

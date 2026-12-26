@@ -29,7 +29,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
             }
 
             await expect(frame.locator('typo3-package-manager-installed-list tbody tr').first()).toBeVisible();
+            await expect(frame.locator('typo3-package-manager-security-audit')).toContainText(/security problem/, { timeout: 60000 });
             await expectNoViolations(page, MODULE);
+            await frame.getByRole('button', { name: 'Show details of typo3/cms-info' }).click();
+            await expect(backend.modal.locator.getByText(/Your project/).first()).toBeVisible({ timeout: 60000 });
+            await expectNoViolations(page, ['typo3-backend-modal .modal-body']);
+            await backend.modal.locator.locator('button[name="close"]').click();
+            await expect(backend.modal.locator).toBeHidden();
 
             await frame.getByRole('tab', { name: 'Search Registry' }).click();
             await frame.getByRole('searchbox', { name: 'Search packages' }).fill('news');

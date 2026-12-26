@@ -93,6 +93,9 @@ final class ComposerOutputParser
             preg_match_all('/^    - (.+)$/m', $output, $problems);
             $errors = [...$errors, ...array_map('trim', $problems[1])];
         }
+        if (preg_match('/The "(--[\w-]+)" option does not exist/', $output, $match) === 1) {
+            $errors[] = $this->labels->get('composer.error.unsupportedOption', $match[1]);
+        }
         if (preg_match('/Authentication required|Could not authenticate against|Invalid credentials/i', $output) === 1) {
             $errors[] = $this->labels->get('composer.error.authentication');
         }

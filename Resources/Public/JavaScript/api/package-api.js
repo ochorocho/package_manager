@@ -27,6 +27,36 @@ export async function fetchOutdatedPackages({ force = false } = {}) {
     return response.resolve();
 }
 
+/**
+ * Known security problems and abandoned packages.
+ */
+export async function fetchAudit({ force = false } = {}) {
+    const response = await new AjaxRequest(url('audit'))
+        .withQueryArguments({ force: force ? '1' : '0' })
+        .get();
+    return response.resolve();
+}
+
+/**
+ * Packages that need the given one.
+ */
+export async function fetchDependents(packageName) {
+    const response = await new AjaxRequest(url('dependents'))
+        .withQueryArguments({ package: packageName })
+        .get();
+    return response.resolve();
+}
+
+/**
+ * Packages that prevent the version of the given one.
+ */
+export async function fetchBlockers(packageName, version) {
+    const response = await new AjaxRequest(url('blockers'))
+        .withQueryArguments({ package: packageName, version })
+        .get();
+    return response.resolve();
+}
+
 export async function fetchPackageInfo(packageName) {
     const response = await new AjaxRequest(url('package_info'))
         .withQueryArguments({ package: packageName })

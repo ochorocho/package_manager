@@ -1,6 +1,6 @@
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { postOperation } from '@ochorocho/package-manager/api/package-api.js';
+import { fetchDependents, postOperation } from '@ochorocho/package-manager/api/package-api.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
@@ -36,30 +36,29 @@ export function isBusy() {
  * On success, dispatches `typo3:package-manager:operation-completed` on
  * `document` so any open child component can refetch its data.
  *
- * @param kind                  composer route key: 'require' | 'update' | 'remove'
- * @param packageName           primary package name
- * @param additionalPackages    extra packages to apply the operation to
+ * @param kind         composer route key: 'require' | 'update' | 'remove'
+ * @param packages     package names, for 'require' also "name:version".
+ *                     Empty to update all packages.
+ * @param displayName  what the texts call the packages
+ * @param options      further parameters of the endpoint, e.g. `patchOnly`
  * @returns true if the operation completed successfully, false otherwise.
  */
-export async function runOperation(kind, packageName, additionalPackages = []) {
+export async function runOperation(kind, packages, { displayName = packages.join(', '), options = {} } = {}) {
     if (isBusy()) {
         return false;
     }
     setBusy(true);
 
     const actionLabel = labels.get(`action.${kind}`);
-    const allPackages = [packageName, ...additionalPackages];
-    const displayName = additionalPackages.length > 0
-        ? labels.get('operation.suggested', [packageName, additionalPackages.length])
-        : packageName;
+    const parameters = packages.length > 0 ? { ...options, packages } : { ...options, all: true };
 
     try {
-        const dryRunData = await postOperation(kind, {
-            packages: allPackages,
-            dryRun: true,
-        });
+        const [dryRunData, dependents] = await Promise.all([
+            postOperation(kind, { ...parameters, dryRun: true }),
+            kind === 'remove' ? loadOtherDependents(packages[0]) : [],
+        ]);
 
-        const choice = await showDryRunModal({ kind, dryRunData, actionLabel, displayName });
+        const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel, displayName });
         if (choice !== 'confirm') {
             return false;
         }
@@ -67,7 +66,7 @@ export async function runOperation(kind, packageName, additionalPackages = []) {
         setBusy(true, labels.get('operation.progress.message', [actionLabel, displayName]));
 
         const data = await postOperation(kind, {
-            packages: allPackages,
+            ...parameters,
             dryRun: false,
             confirmed: true,
         });
@@ -76,7 +75,7 @@ export async function runOperation(kind, packageName, additionalPackages = []) {
             notifySuccess(actionLabel, data);
             document.dispatchEvent(
                 new CustomEvent(EVENTS.OPERATION_COMPLETED, {
-                    detail: { kind, packageName, additionalPackages, success: true },
+                    detail: { kind, packages, success: true },
                 })
             );
             return true;
@@ -93,7 +92,7 @@ export async function runOperation(kind, packageName, additionalPackages = []) {
         );
         document.dispatchEvent(
             new CustomEvent(EVENTS.OPERATION_COMPLETED, {
-                detail: { kind, packageName, additionalPackages, success: false },
+                detail: { kind, packages, success: false },
             })
         );
         return false;
@@ -106,6 +105,21 @@ export async function runOperation(kind, packageName, additionalPackages = []) {
         return false;
     } finally {
         setBusy(false);
+    }
+}
+
+/**
+ * Installed packages that keep a package after it was removed from the project.
+ *
+ * @returns null if they are not known
+ */
+async function loadOtherDependents(packageName) {
+    try {
+        const { dependents } = await fetchDependents(packageName);
+        return dependents.filter((dependent) => !dependent.isProject);
+    } catch (error) {
+        console.error('Failed to load dependents:', error);
+        return null;
     }
 }
 

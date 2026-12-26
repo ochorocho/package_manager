@@ -9,6 +9,9 @@ It also manages the Composer repositories of the project and their credentials.
 - PHP 8.2 or newer, with a PHP CLI or CGI binary of the same version as the web server's PHP
 - Write access for the web server user to `composer.json`, `composer.lock`, `vendor/` and `public/`
 
+Composer 2.9 or newer is recommended. Older versions lack some options, such as
+updating to patch versions only (2.8), and the module says so when they are used.
+
 Composer is used from `PATH` or the project. If there is none, the module
 downloads `composer.phar` and verifies its checksum.
 
@@ -30,6 +33,15 @@ open it, and TYPO3 asks for the password again before it does.
 |---------------------|-----------------------------------------------------------------------------|
 | `protectedPackages` | Comma-separated packages that can't be removed, in addition to the TYPO3 Core packages |
 | `phpBinary`         | Absolute path to the PHP binary that runs Composer. Leave empty to detect it |
+
+## Security, updates and versions
+
+- *Installed Packages* shows known security problems and packages that are no
+  longer maintained, for all packages of the project (`composer audit`).
+- Update one, several or all packages. *Update all* also updates packages that
+  are not TYPO3 extensions. Updates can be limited to patch versions.
+- The details of a package show which packages need it (`composer why`), and can
+  install another version. *Check* lists what prevents it (`composer why-not`).
 
 ## How packages are changed
 

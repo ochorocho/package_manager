@@ -7,6 +7,7 @@ namespace Ochorocho\PackageManager\Service;
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -228,20 +229,82 @@ class ComposerService
      */
     public function getOutdatedPackagesCached(bool $force = false): array
     {
-        $identifier = $this->buildOutdatedCacheIdentifier();
+        /** @var array<string, array{current: string, latest: string, latestStatus: string}> $outdated */
+        $outdated = $this->getCached('outdated', $force, $this->getOutdatedPackages(...));
+        return $outdated;
+    }
+
+    /**
+     * Known security problems and abandoned packages, cached like the updates.
+     *
+     * @throws ComposerCommandFailedException
+     * @return array{advisories: list<array<string, string>>, abandoned: array<string, string>}
+     */
+    public function getAuditCached(bool $force = false): array
+    {
+        /** @var array{advisories: list<array<string, string>>, abandoned: array<string, string>} $audit */
+        $audit = $this->getCached('audit', $force, $this->getAudit(...));
+        return $audit;
+    }
+
+    /**
+     * @throws ComposerCommandFailedException
+     * @return array{advisories: list<array<string, string>>, abandoned: array<string, string>}
+     */
+    public function getAudit(): array
+    {
+        $cliResult = $this->runComposer(['audit', '--format=json', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
+        // The exit code is not 0 if there are findings, so only the JSON tells whether it worked.
+        $data = json_decode($cliResult->output, true);
+        if (!is_array($data) || !is_array($data['advisories'] ?? null)) {
+            throw new ComposerCommandFailedException(
+                sprintf('"composer audit" failed: %s', trim($cliResult->errorOutput)),
+                1798318008
+            );
+        }
+
+        $advisories = [];
+        foreach ($data['advisories'] as $package => $packageAdvisories) {
+            foreach ($packageAdvisories as $advisory) {
+                $link = (string)($advisory['link'] ?? '');
+                $advisories[] = [
+                    'package' => (string)$package,
+                    'title' => (string)($advisory['title'] ?? ''),
+                    'cve' => (string)($advisory['cve'] ?? ''),
+                    'severity' => (string)($advisory['severity'] ?? ''),
+                    'affectedVersions' => (string)($advisory['affectedVersions'] ?? ''),
+                    // Comes from the repository, so don't trust the scheme.
+                    'link' => preg_match('#^https?://#i', $link) === 1 ? $link : '',
+                ];
+            }
+        }
+
+        return [
+            'advisories' => $advisories,
+            // Package => suggested replacement, if any
+            'abandoned' => array_map(static fn(mixed $replacement): string => (string)$replacement, $data['abandoned'] ?? []),
+        ];
+    }
+
+    /**
+     * @param callable(): array<mixed> $load
+     * @return array<mixed>
+     */
+    private function getCached(string $prefix, bool $force, callable $load): array
+    {
+        $identifier = $this->buildLockCacheIdentifier($prefix);
         if (!$force) {
             $cached = $this->cache->get($identifier);
             if (is_array($cached)) {
-                /** @var array<string, array{current: string, latest: string, latestStatus: string}> $cached */
                 return $cached;
             }
         }
-        $fresh = $this->getOutdatedPackages();
+        $fresh = $load();
         $this->cache->set($identifier, $fresh, [self::CACHE_TAG_OUTDATED], self::COMPOSER_OUTDATED_TTL);
         return $fresh;
     }
 
-    private function buildOutdatedCacheIdentifier(): string
+    private function buildLockCacheIdentifier(string $prefix): string
     {
         $lockPath = Environment::getProjectPath() . '/composer.lock';
         if (file_exists($lockPath)) {
@@ -251,7 +314,7 @@ class ComposerService
         } else {
             $fingerprint = 'no-lock';
         }
-        return 'outdated_' . hash('sha256', $fingerprint);
+        return $prefix . '_' . hash('sha256', $fingerprint);
     }
 
     /**
@@ -345,16 +408,21 @@ class ComposerService
     /**
      * Require (install) one or more packages.
      *
-     * @param list<string> $packageNames
+     * @param list<string> $packages Package names, optionally with a version: "vendor/name:^1.0"
      * @param bool $dryRun When true, only simulates the operation
      */
-    public function requirePackages(array $packageNames, bool $dryRun = true): ComposerResult
+    public function requirePackages(array $packages, bool $dryRun = true): ComposerResult
     {
-        return $this->executeComposerCommand(['require', ...$packageNames], $dryRun);
+        $arguments = ['require', ...$packages];
+        if (str_contains(implode(' ', $packages), ':')) {
+            // Another version of an installed package mostly needs other versions of its dependencies.
+            $arguments[] = '--with-all-dependencies';
+        }
+        return $this->executeComposerCommand($arguments, $dryRun);
     }
 
     /**
-     * Update packages together with their full transitive dependency graph.
+     * Update the given packages, or all if there are none.
      *
      * Passes `--with-all-dependencies` so dependencies of dependencies are
      * bumped within their version constraints — matches what users expect
@@ -362,9 +430,20 @@ class ComposerService
      *
      * @param list<string> $packageNames
      */
-    public function updatePackages(array $packageNames, bool $dryRun = true): ComposerResult
+    public function updatePackages(array $packageNames, bool $dryRun = true, UpdateOptions $options = new UpdateOptions()): ComposerResult
     {
-        return $this->executeComposerCommand(['update', ...$packageNames, '--with-all-dependencies'], $dryRun);
+        $arguments = ['update', ...$packageNames];
+        if ($packageNames !== []) {
+            $arguments[] = '--with-all-dependencies';
+            // Without packages this option would prevent every update.
+            if ($options->minimalChanges) {
+                $arguments[] = '--minimal-changes';
+            }
+        }
+        if ($options->patchOnly) {
+            $arguments[] = '--patch-only';
+        }
+        return $this->executeComposerCommand($arguments, $dryRun);
     }
 
     /**

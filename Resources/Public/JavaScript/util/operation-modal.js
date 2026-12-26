@@ -3,6 +3,7 @@ import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
+import { renderDependents } from '@ochorocho/package-manager/util/dependents.js';
 import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
 
 /**
@@ -73,10 +74,26 @@ function renderRemovalWarning(kind, operations) {
 }
 
 /**
+ * Composer keeps a removed package if others still need it.
+ */
+function renderRemainingDependents(dependents) {
+    if (dependents === null) {
+        return html`<p>${labels.get('operation.dryRun.dependents.error')}</p>`;
+    }
+    return dependents.length > 0
+        ? renderCallout('warning', 'actions-exclamation-triangle', labels.get('operation.dryRun.stays'), renderDependents(dependents))
+        : nothing;
+}
+
+function isUpToDate(kind, dryRunData) {
+    return kind === 'update' && dryRunData.success && (dryRunData.parsed?.operations ?? []).length === 0;
+}
+
+/**
  * Render the dry-run preview of a composer operation. A failed dry run shows
  * the reason instead of the changes.
  */
-function renderDryRunPreview(kind, dryRunData) {
+function renderDryRunPreview(kind, dryRunData, dependents) {
     const { operations = [], errors = [], warnings = [], summary = '' } = dryRunData.parsed ?? {};
 
     return html`
@@ -84,7 +101,9 @@ function renderDryRunPreview(kind, dryRunData) {
             ${dryRunData.success
                 ? html`
                     ${renderRemovalWarning(kind, operations)}
+                    ${renderRemainingDependents(dependents)}
                     ${operations.length > 0 ? renderOperations(operations, summary) : html`<p>${summary}</p>`}
+                    ${isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
                 `
                 : renderCallout('danger', 'actions-exclamation-circle', labels.get('operation.dryRun.failed'), html`
                     ${errors.length > 0 ? renderList(errors) : html`<p>${summary}</p>`}
@@ -109,16 +128,17 @@ function renderDryRunPreview(kind, dryRunData) {
  * a failed dry run can't be confirmed. The caller handles what to do on
  * confirm (typically call the operation again with `dryRun: false`).
  */
-export function showDryRunModal({ kind, dryRunData, actionLabel, displayName }) {
+export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel, displayName }) {
     return new Promise((resolve) => {
         let choice = 'cancel';
+        const canConfirm = dryRunData.success && !isUpToDate(kind, dryRunData);
         const buttons = [{
-            text: labels.get(dryRunData.success ? 'modal.button.cancel' : 'operation.modal.close'),
+            text: labels.get(canConfirm ? 'modal.button.cancel' : 'operation.modal.close'),
             btnClass: 'btn-default',
             name: 'cancel',
             trigger: (_e, modal) => modal.hideModal(),
         }];
-        if (dryRunData.success) {
+        if (canConfirm) {
             buttons.push({
                 text: labels.get('operation.dryRun.confirmButton', [actionLabel]),
                 btnClass: kind === 'remove' ? 'btn-danger' : 'btn-primary',
@@ -131,7 +151,7 @@ export function showDryRunModal({ kind, dryRunData, actionLabel, displayName }) 
         }
         const modal = Modal.advanced({
             title: labels.get('operation.dryRun.title', [actionLabel, displayName]),
-            content: renderDryRunPreview(kind, dryRunData),
+            content: renderDryRunPreview(kind, dryRunData, dependents),
             size: Modal.sizes.large,
             severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.error,
             buttons,

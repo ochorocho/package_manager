@@ -311,6 +311,45 @@
             <trans-unit id="auth.field.header.name.hint"><source>HTTP header name, e.g. API-TOKEN, Authorization, X-Auth-Key.</source></trans-unit>
             <trans-unit id="auth.field.header.value"><source>Header Value</source></trans-unit>
             <trans-unit id="auth.field.header.value.hint"><source>Header value. Example: a plain API key or "Bearer abc123".</source></trans-unit>
+
+            <!-- Audit, updates of several packages, versions and dependencies -->
+            <trans-unit id="error.version"><source>This is not a valid version. Examples: 2.1.0, ^2.1</source></trans-unit>
+            <trans-unit id="composer.error.unsupportedOption"><source>The installed Composer does not support "%s". Update Composer to version 2.9 or newer.</source></trans-unit>
+            <trans-unit id="audit.loading"><source>Checking for security problems...</source></trans-unit>
+            <trans-unit id="audit.error"><source>The security check failed</source></trans-unit>
+            <trans-unit id="audit.ok"><source>No known security problems.</source></trans-unit>
+            <trans-unit id="audit.advisories.one"><source>1 known security problem</source></trans-unit>
+            <trans-unit id="audit.advisories.other"><source>%s known security problems</source></trans-unit>
+            <trans-unit id="audit.advisories.link"><source>Details</source></trans-unit>
+            <trans-unit id="audit.affected"><source>Affected versions: %s</source></trans-unit>
+            <trans-unit id="audit.abandoned.title"><source>Packages that are no longer maintained</source></trans-unit>
+            <trans-unit id="audit.abandoned.replacement"><source>%s (use %s instead)</source></trans-unit>
+            <trans-unit id="update.select"><source>Select %s for the update</source></trans-unit>
+            <trans-unit id="update.select.column"><source>Select</source></trans-unit>
+            <trans-unit id="update.selected"><source>Update selected (%s)</source></trans-unit>
+            <trans-unit id="update.all"><source>Update all</source></trans-unit>
+            <trans-unit id="update.patchOnly"><source>Only patch versions</source></trans-unit>
+            <trans-unit id="update.minimalChanges"><source>Keep the dependencies of selected packages where possible</source></trans-unit>
+            <trans-unit id="operation.allPackages"><source>all packages</source></trans-unit>
+            <trans-unit id="operation.packages"><source>%s packages</source></trans-unit>
+            <trans-unit id="operation.dryRun.update.hint"><source>A newer version may be outside of the version that the project requires. To switch to it, open the details of the package.</source></trans-unit>
+            <trans-unit id="operation.dryRun.stays"><source>The package stays installed, because these packages need it:</source></trans-unit>
+            <trans-unit id="operation.dryRun.dependents.error"><source>Could not check whether other packages need this package.</source></trans-unit>
+            <trans-unit id="dependents.title"><source>Why is it installed?</source></trans-unit>
+            <trans-unit id="dependents.project"><source>Your project</source></trans-unit>
+            <trans-unit id="dependents.empty"><source>No installed package needs it.</source></trans-unit>
+            <trans-unit id="dependents.loading"><source>Checking the dependencies...</source></trans-unit>
+            <trans-unit id="dependents.error"><source>The dependencies could not be checked</source></trans-unit>
+            <trans-unit id="version.title"><source>Install another version</source></trans-unit>
+            <trans-unit id="version.label"><source>Version</source></trans-unit>
+            <trans-unit id="version.hint"><source>Examples: 2.1.0 or ^2.1. The version is saved in composer.json. A preview is shown before anything changes.</source></trans-unit>
+            <trans-unit id="version.check"><source>Check</source></trans-unit>
+            <trans-unit id="version.install"><source>Preview installation</source></trans-unit>
+            <trans-unit id="version.checking"><source>Checking the version...</source></trans-unit>
+            <trans-unit id="version.error"><source>The version could not be checked</source></trans-unit>
+            <trans-unit id="version.possible"><source>Nothing prevents this version.</source></trans-unit>
+            <trans-unit id="version.blocked"><source>These requirements prevent this version:</source></trans-unit>
+            <trans-unit id="version.notFound"><source>No such version was found. The result may be incomplete.</source></trans-unit>
         </body>
     </file>
 </xliff>
