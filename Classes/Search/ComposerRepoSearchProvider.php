@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Http\RepositoryClient;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
-use TYPO3\CMS\Core\Http\RequestFactory;
 
 /**
  * Search provider for Composer-type repositories (Satis, GitLab, Private Packagist)
@@ -24,16 +24,12 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
 {
     private const CACHE_TTL = 3600; // 1 hour
 
-    /**
-     * @param array<string, string> $authHeaders HTTP auth headers for this repo's host
-     */
     public function __construct(
         private readonly string $name,
         private readonly string $url,
-        private readonly RequestFactory $requestFactory,
+        private readonly RepositoryClient $client,
         private readonly FrontendInterface $cache,
         private readonly LoggerInterface $logger,
-        private readonly array $authHeaders = [],
     ) {}
 
     public function getIdentifier(): string
@@ -349,21 +345,13 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
     }
 
     /**
-     * Fetch JSON from a URL with authentication headers
+     * Fetch JSON from a URL, with credentials if there are some for its host
      *
      * @return array<string, mixed>|null
      */
     private function fetchJson(string $url): ?array
     {
-        $headers = array_merge([
-            'Accept' => 'application/json',
-            'User-Agent' => 'TYPO3-PackageManager/1.0',
-        ], $this->authHeaders);
-
-        $response = $this->requestFactory->request($url, 'GET', [
-            'timeout' => 15,
-            'headers' => $headers,
-        ]);
+        $response = $this->client->get($url);
 
         if ($response->getStatusCode() !== 200) {
             $this->logger->warning('Composer repository request returned non-200 status', [
