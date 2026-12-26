@@ -6,12 +6,19 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
 
+/**
+ * Language of the backend user, provided by the module template.
+ */
+function backendLocale() {
+    return document.querySelector('typo3-package-manager')?.getAttribute('locale') || undefined;
+}
+
 function formatDate(isoDate) {
     if (!isoDate) {
         return '-';
     }
     try {
-        return new Date(isoDate).toLocaleDateString('en-US', {
+        return new Date(isoDate).toLocaleDateString(backendLocale(), {
             year: 'numeric',
             month: 'short',
             day: 'numeric',
@@ -80,8 +87,8 @@ export async function showPackageDetails(packageName) {
             </dl>
 
             ${versionEntries.length > 0 ? html`
-                <h6 class="mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h6>
-                <div class="pm-bordered pm-scroll-200">
+                <h2 class="h5 mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h2>
+                <div class="pm-bordered pm-scroll-200" tabindex="0" role="region" aria-label="${labels.get('packageDetails.availableVersions')}">
                     <table class="table table-sm table-striped mb-0">
                         <thead>
                             <tr>
@@ -107,8 +114,8 @@ export async function showPackageDetails(packageName) {
             ` : nothing}
 
             ${info.requires && Object.keys(info.requires).length > 0 ? html`
-                <h6 class="mt-4 mb-2">${labels.get('packageDetails.dependencies')}</h6>
-                <div class="pm-output-block pm-scroll-150">
+                <h2 class="h5 mt-4 mb-2">${labels.get('packageDetails.dependencies')}</h2>
+                <div class="pm-output-block pm-scroll-150" tabindex="0" role="region" aria-label="${labels.get('packageDetails.dependencies')}">
                     ${Object.entries(info.requires).map(([pkg, version]) => html`
                         <div>${pkg}: ${version}</div>
                     `)}

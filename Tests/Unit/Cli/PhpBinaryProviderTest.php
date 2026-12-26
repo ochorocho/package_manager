@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Cli;
 
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
+use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use Ochorocho\PhpCliDetector\BinaryValidationResult;
 use Ochorocho\PhpCliDetector\DetectionResult;
 use Ochorocho\PhpCliDetector\PhpCliDetector;
@@ -161,6 +162,6 @@ final class PhpBinaryProviderTest extends UnitTestCase
         $extensionConfiguration = self::createStub(ExtensionConfiguration::class);
         $extensionConfiguration->method('get')->willReturn(['phpBinary' => $configuredPath]);
 
-        return new PhpBinaryProvider($this->detector, $extensionConfiguration, $this->cache);
+        return new PhpBinaryProvider($this->detector, $extensionConfiguration, $this->cache, new EnglishLabels());
     }
 }

@@ -12,128 +12,92 @@ export function joinOutput({ output, errorOutput }) {
     return [errorOutput, output].filter(Boolean).join('\n').trim();
 }
 
+function renderCallout(severity, icon, title, body, role = nothing) {
+    return html`
+        <div class="callout callout-${severity} mb-3" role=${role}>
+            <div class="callout-icon">
+                <span class="icon-emphasized">
+                    <typo3-backend-icon identifier="${icon}" size="small"></typo3-backend-icon>
+                </span>
+            </div>
+            <div class="callout-content">
+                <div class="callout-title">${title}</div>
+                <div class="callout-body">${body}</div>
+            </div>
+        </div>
+    `;
+}
+
+function renderList(items) {
+    return html`<ul class="mb-0 ps-3">${items.map((item) => html`<li>${item}</li>`)}</ul>`;
+}
+
+function renderOperations(operations, summary) {
+    return html`
+        <h2 class="h5 mb-2">${labels.get('operation.dryRun.changes')}</h2>
+        <p class="mb-2">${summary}</p>
+        <div class="table-fit mb-3">
+            <table class="table table-sm table-striped mb-0">
+                <thead>
+                    <tr>
+                        <th>${labels.get('operation.dryRun.column.action')}</th>
+                        <th>${labels.get('operation.dryRun.column.package')}</th>
+                        <th>${labels.get('operation.dryRun.column.version')}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    ${operations.map((op) => html`
+                        <tr>
+                            <td><span class="badge ${actionBadgeClass(op.action)}">${labels.get(`operation.change.${op.action}`)}</span></td>
+                            <td>${op.package}</td>
+                            <td>${op.newVersion ? html`${op.version} → <strong>${op.newVersion}</strong>` : op.version}</td>
+                        </tr>
+                    `)}
+                </tbody>
+            </table>
+        </div>
+    `;
+}
+
 /**
- * Render the dry-run preview Lit template for a composer operation.
- *
- * Pure view — no side effects, no event handlers wired to host state.
- * The caller decides how to mount it (typically passes it straight to
- * `Modal.advanced({ content: ... })`).
+ * Name the side effect of a removal: dependencies nothing else needs go too.
  */
-export function renderDryRunPreview(dryRunData) {
-    const parsed = dryRunData.parsed || {};
-    const hasOperations = parsed.operations && parsed.operations.length > 0;
-    const hasErrors = parsed.errors && parsed.errors.length > 0;
-    const hasWarnings = parsed.warnings && parsed.warnings.length > 0;
+function renderRemovalWarning(kind, operations) {
+    const others = operations.filter((op) => op.action === 'removing').length - 1;
+    if (kind !== 'remove' || others < 1) {
+        return nothing;
+    }
+    return html`<p><strong>${others === 1
+        ? labels.get('operation.dryRun.removesOther')
+        : labels.get('operation.dryRun.removesOthers', [others])}</strong></p>`;
+}
+
+/**
+ * Render the dry-run preview of a composer operation. A failed dry run shows
+ * the reason instead of the changes.
+ */
+function renderDryRunPreview(kind, dryRunData) {
+    const { operations = [], errors = [], warnings = [], summary = '' } = dryRunData.parsed ?? {};
 
     return html`
         <div class="package-manager-operation-preview">
-            ${dryRunData.command ? html`
-                <div class="callout callout-notice mb-3">
-                    <div class="callout-icon">
-                        <span class="icon-emphasized">
-                            <typo3-backend-icon identifier="actions-terminal" size="small"></typo3-backend-icon>
-                        </span>
-                    </div>
-                    <div class="callout-content">
-                        <div class="callout-title">${labels.get('operation.dryRun.command')}</div>
-                        <div class="callout-body">
-                            <code class="pm-code-small">${dryRunData.command}</code>
-                        </div>
-                    </div>
-                </div>
-            ` : nothing}
-
-            ${hasOperations ? html`
-                <h5 class="mb-2">
-                    <typo3-backend-icon identifier="actions-list-alternative" size="small"></typo3-backend-icon>
-                    ${labels.get('operation.dryRun.changes')}
-                </h5>
-                <p class="text-muted small mb-2">${parsed.summary || ''}</p>
-                <div class="table-fit mb-3">
-                    <table class="table table-sm table-striped mb-0">
-                        <thead>
-                            <tr>
-                                <th>${labels.get('operation.dryRun.column.action')}</th>
-                                <th>${labels.get('operation.dryRun.column.package')}</th>
-                                <th>${labels.get('operation.dryRun.column.version')}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${parsed.operations.map((op) => html`
-                                <tr class="${op.action === 'removing' ? 'table-danger' : op.action === 'installing' ? 'table-success' : ''}">
-                                    <td><span class="badge ${actionBadgeClass(op.action)}">${op.action}</span></td>
-                                    <td><code>${op.package}</code></td>
-                                    <td>
-                                        ${op.newVersion ? html`
-                                            <code>${op.version}</code>
-                                            <span class="text-muted mx-1">→</span>
-                                            <code class="text-success">${op.newVersion}</code>
-                                        ` : html`<code>${op.version}</code>`}
-                                    </td>
-                                </tr>
-                            `)}
-                        </tbody>
-                    </table>
-                </div>
-            ` : html`<p class="text-muted mb-3">${parsed.summary || labels.get('operation.dryRun.changes.empty')}</p>`}
-
-            ${hasErrors ? html`
-                <div class="callout callout-danger mb-3">
-                    <div class="callout-icon">
-                        <span class="icon-emphasized">
-                            <typo3-backend-icon identifier="actions-exclamation-circle" size="small"></typo3-backend-icon>
-                        </span>
-                    </div>
-                    <div class="callout-content">
-                        <div class="callout-title">${labels.get('operation.dryRun.issues')}</div>
-                        <div class="callout-body">
-                            <ul class="mb-0 ps-3">
-                                ${parsed.errors.map((err) => html`<li>${err}</li>`)}
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-            ` : nothing}
-
-            ${hasWarnings ? html`
-                <div class="callout callout-warning mb-3">
-                    <div class="callout-icon">
-                        <span class="icon-emphasized">
-                            <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
-                        </span>
-                    </div>
-                    <div class="callout-content">
-                        <div class="callout-title">${labels.get('operation.dryRun.warnings')}</div>
-                        <div class="callout-body">
-                            <ul class="mb-0 ps-3">
-                                ${parsed.warnings.map((w) => html`<li>${w}</li>`)}
-                            </ul>
-                        </div>
-                    </div>
-                </div>
-            ` : nothing}
-
-            ${!dryRunData.success && !hasErrors ? html`
-                <div class="callout callout-warning mb-3">
-                    <div class="callout-icon">
-                        <span class="icon-emphasized">
-                            <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
-                        </span>
-                    </div>
-                    <div class="callout-content">
-                        <div class="callout-body">
-                            <p class="mb-0">${labels.get('operation.dryRun.mayFail')}</p>
-                        </div>
-                    </div>
-                </div>
-            ` : nothing}
-
-            <details class="mt-3">
-                <summary class="text-muted cursor-pointer">
-                    <typo3-backend-icon identifier="actions-code" size="small"></typo3-backend-icon>
-                    ${labels.get('operation.dryRun.rawOutput')}
-                </summary>
-                <div class="pm-output-block pm-scroll-250 mt-2">${joinOutput(dryRunData) || labels.get('operation.dryRun.noOutput')}</div>
+            ${dryRunData.success
+                ? html`
+                    ${renderRemovalWarning(kind, operations)}
+                    ${operations.length > 0 ? renderOperations(operations, summary) : html`<p>${summary}</p>`}
+                `
+                : renderCallout('danger', 'actions-exclamation-circle', labels.get('operation.dryRun.failed'), html`
+                    ${errors.length > 0 ? renderList(errors) : html`<p>${summary}</p>`}
+                    <p class="mt-2 mb-0">${labels.get('operation.dryRun.failed.hint')}</p>
+                `, 'alert')}
+            ${warnings.length > 0
+                ? renderCallout('warning', 'actions-exclamation-triangle', labels.get('operation.dryRun.warnings'), renderList(warnings))
+                : nothing}
+            <p class="mb-2">${labels.get('operation.dryRun.command')}: <code class="pm-code-small">${dryRunData.command}</code></p>
+            <details class="mt-3" ?open=${!dryRunData.success && errors.length === 0}>
+                <summary>${labels.get('operation.dryRun.rawOutput')}</summary>
+                <div class="pm-output-block pm-scroll-250 mt-2" tabindex="0" role="region"
+                    aria-label="${labels.get('operation.error.modal.output')}">${joinOutput(dryRunData) || labels.get('operation.dryRun.noOutput')}</div>
             </details>
         </div>
     `;
@@ -141,35 +105,36 @@ export function renderDryRunPreview(dryRunData) {
 
 /**
  * Open the dry-run preview modal and resolve to either 'confirm' or 'cancel'
- * once the user chooses. Closing it in any other way counts as 'cancel'. The
- * caller handles what to do on confirm (typically call the operation again
- * with `dryRun: false`).
+ * once the user chooses. Closing it in any other way counts as 'cancel', and
+ * a failed dry run can't be confirmed. The caller handles what to do on
+ * confirm (typically call the operation again with `dryRun: false`).
  */
-export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
+export function showDryRunModal({ kind, dryRunData, actionLabel, displayName }) {
     return new Promise((resolve) => {
         let choice = 'cancel';
+        const buttons = [{
+            text: labels.get(dryRunData.success ? 'modal.button.cancel' : 'operation.modal.close'),
+            btnClass: 'btn-default',
+            name: 'cancel',
+            trigger: (_e, modal) => modal.hideModal(),
+        }];
+        if (dryRunData.success) {
+            buttons.push({
+                text: labels.get('operation.dryRun.confirmButton', [actionLabel]),
+                btnClass: kind === 'remove' ? 'btn-danger' : 'btn-primary',
+                name: 'confirm',
+                trigger: (_e, modal) => {
+                    choice = 'confirm';
+                    modal.hideModal();
+                },
+            });
+        }
         const modal = Modal.advanced({
             title: labels.get('operation.dryRun.title', [actionLabel, displayName]),
-            content: renderDryRunPreview(dryRunData),
+            content: renderDryRunPreview(kind, dryRunData),
             size: Modal.sizes.large,
-            severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.warning,
-            buttons: [
-                {
-                    text: labels.get('modal.button.cancel'),
-                    btnClass: 'btn-default',
-                    name: 'cancel',
-                    trigger: (_e, modal) => modal.hideModal(),
-                },
-                {
-                    text: labels.get('operation.dryRun.confirmButton', [actionLabel]),
-                    btnClass: dryRunData.success ? 'btn-primary' : 'btn-warning',
-                    name: 'confirm',
-                    trigger: (_e, modal) => {
-                        choice = 'confirm';
-                        modal.hideModal();
-                    },
-                },
-            ],
+            severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.error,
+            buttons,
         });
         modal.addEventListener('typo3-modal-hidden', () => resolve(choice), { once: true });
     });
@@ -184,8 +149,9 @@ export function showOperationErrorModal({ title, message, output }) {
         content: html`
             <div>
                 ${message ? html`<p>${message}</p>` : nothing}
-                <h5>${labels.get('operation.error.modal.output')}</h5>
-                <div class="pm-output-block pm-scroll-200">${output || labels.get('operation.dryRun.noOutput')}</div>
+                <h2 class="h5">${labels.get('operation.error.modal.output')}</h2>
+                <div class="pm-output-block pm-scroll-200" tabindex="0" role="region"
+                    aria-label="${labels.get('operation.error.modal.output')}">${output || labels.get('operation.dryRun.noOutput')}</div>
             </div>
         `,
         size: Modal.sizes.medium,

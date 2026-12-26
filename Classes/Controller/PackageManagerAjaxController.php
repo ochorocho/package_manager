@@ -16,6 +16,7 @@ use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
@@ -51,6 +52,7 @@ class PackageManagerAjaxController
         private readonly ComposerBinaryProvider $composerBinaryProvider,
         private readonly ComposerOutputParser $outputParser,
         private readonly OperationLock $operationLock,
+        private readonly Labels $labels,
     ) {}
 
     /**
@@ -112,7 +114,7 @@ class PackageManagerAjaxController
             return $this->invalidPackageNameResponse();
         }
         if (!isset($this->composerService->getInstalledPackages()[$packageName])) {
-            return $this->errorResponse(sprintf('Package "%s" is not installed', $packageName), 404);
+            return $this->errorResponse($this->labels->get('error.notInstalled', $packageName), 404);
         }
 
         return $this->respond(function () use ($packageName): JsonResponse {
@@ -148,7 +150,7 @@ class PackageManagerAjaxController
             ]);
         }
 
-        $searchResult = $this->packageSearchService->search($query, $page);
+        $searchResult = $this->packageSearchService->search($query, $page, $input->getBool('extensionsOnly'));
         $installed = $this->composerService->getInstalledPackages();
         $packagist = $searchResult['packagistResults'];
 
@@ -176,7 +178,7 @@ class PackageManagerAjaxController
      */
     public function requirePackage(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->handleOperation($request, 'require', 'installation');
+        return $this->handleOperation($request, 'require');
     }
 
     /**
@@ -191,7 +193,7 @@ class PackageManagerAjaxController
      */
     public function updatePackage(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->handleOperation($request, 'update', 'update');
+        return $this->handleOperation($request, 'update');
     }
 
     /**
@@ -205,34 +207,31 @@ class PackageManagerAjaxController
      */
     public function removePackage(ServerRequestInterface $request): ResponseInterface
     {
-        return $this->handleOperation($request, 'remove', 'removal. Please review the dry-run output first');
+        return $this->handleOperation($request, 'remove');
     }
 
     /**
      * @param 'require'|'update'|'remove' $kind
      */
-    private function handleOperation(ServerRequestInterface $request, string $kind, string $action): ResponseInterface
+    private function handleOperation(ServerRequestInterface $request, string $kind): ResponseInterface
     {
         $input = RequestInput::fromBody($request->getParsedBody());
         $packages = $input->getStringList('packages');
         $dryRun = $input->getBool('dryRun', true);
 
         if ($packages === []) {
-            return $this->errorResponse('At least one package name is required', 400);
+            return $this->errorResponse($this->labels->get('error.packageRequired'), 400);
         }
         foreach ($packages as $package) {
             if (!PackageName::isValid($package)) {
                 return $this->invalidPackageNameResponse();
             }
             if ($kind === 'remove' && $this->protectionService->isProtected($package)) {
-                return $this->errorResponse(sprintf(
-                    'Package "%s" is protected and cannot be removed. Protected packages are critical for system stability.',
-                    $package
-                ), 403);
+                return $this->errorResponse($this->labels->get('error.protected', $package), 403);
             }
         }
         if (!$dryRun && !$input->getBool('confirmed')) {
-            return $this->errorResponse(sprintf('Confirmation required for actual %s', $action), 400);
+            return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
         }
 
         return $this->respond(fn(): JsonResponse => $this->operationResponse(
@@ -249,8 +248,8 @@ class PackageManagerAjaxController
     {
         try {
             return $action();
-        } catch (OperationInProgressException $e) {
-            return $this->errorResponse($e->getMessage(), 409);
+        } catch (OperationInProgressException) {
+            return $this->errorResponse($this->labels->get('error.operationInProgress'), 409);
         } catch (ComposerCommandFailedException|ComposerNotFoundException $e) {
             return $this->errorResponse($e->getMessage(), 500);
         }
@@ -276,7 +275,7 @@ class PackageManagerAjaxController
 
     private function invalidPackageNameResponse(): JsonResponse
     {
-        return $this->errorResponse('Invalid package name format. Expected format: vendor/package-name', 400);
+        return $this->errorResponse($this->labels->get('error.packageName'), 400);
     }
 
     private function errorResponse(string $message, int $status): JsonResponse
@@ -347,7 +346,6 @@ class PackageManagerAjaxController
 
         return new JsonResponse([
             'status' => 'ok',
-            'message' => 'Cache cleared successfully',
         ]);
     }
 
@@ -410,13 +408,13 @@ class PackageManagerAjaxController
         $url = $input->getString('url');
 
         if ($name === '' || $type === '' || $url === '') {
-            return $this->errorResponse('Name, type, and URL are required', 400);
+            return $this->errorResponse($this->labels->get('error.repositoryIncomplete'), 400);
         }
         if (preg_match('/^[a-zA-Z0-9_-]+$/D', $name) !== 1) {
-            return $this->errorResponse('Repository name must contain only letters, numbers, hyphens, and underscores', 400);
+            return $this->errorResponse($this->labels->get('modal.addRepo.validation.namePattern'), 400);
         }
         if (!in_array($type, self::REPOSITORY_TYPES, true)) {
-            return $this->errorResponse('Invalid repository type. Allowed: ' . implode(', ', self::REPOSITORY_TYPES), 400);
+            return $this->errorResponse($this->labels->get('error.repositoryType', implode(', ', self::REPOSITORY_TYPES)), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->addRepository($name, $type, $url));
@@ -429,7 +427,7 @@ class PackageManagerAjaxController
     {
         $name = RequestInput::fromBody($request->getParsedBody())->getString('name');
         if ($name === '') {
-            return $this->errorResponse('Repository name is required', 400);
+            return $this->errorResponse($this->labels->get('modal.addRepo.validation.nameRequired'), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->removeRepository($name));
@@ -457,7 +455,7 @@ class PackageManagerAjaxController
         $credentials = $input->getArray('credentials');
 
         if ($type === '' || $host === '') {
-            return $this->errorResponse('Auth type and host are required', 400);
+            return $this->errorResponse($this->labels->get('error.authIncomplete'), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->setAuth($type, $host, $credentials));
@@ -473,7 +471,7 @@ class PackageManagerAjaxController
         $host = $input->getString('host');
 
         if ($type === '' || $host === '') {
-            return $this->errorResponse('Auth type and host are required', 400);
+            return $this->errorResponse($this->labels->get('error.authIncomplete'), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->removeAuth($type, $host));

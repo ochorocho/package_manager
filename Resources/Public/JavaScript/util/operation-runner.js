@@ -1,6 +1,7 @@
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
 import { postOperation } from '@ochorocho/package-manager/api/package-api.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
     joinOutput,
@@ -37,19 +38,19 @@ export function isBusy() {
  *
  * @param kind                  composer route key: 'require' | 'update' | 'remove'
  * @param packageName           primary package name
- * @param actionLabel           user-facing verb ('Install', 'Update', …)
  * @param additionalPackages    extra packages to apply the operation to
  * @returns true if the operation completed successfully, false otherwise.
  */
-export async function runOperation(kind, packageName, actionLabel, additionalPackages = []) {
+export async function runOperation(kind, packageName, additionalPackages = []) {
     if (isBusy()) {
         return false;
     }
     setBusy(true);
 
+    const actionLabel = labels.get(`action.${kind}`);
     const allPackages = [packageName, ...additionalPackages];
     const displayName = additionalPackages.length > 0
-        ? `${packageName} (+${additionalPackages.length} suggested)`
+        ? labels.get('operation.suggested', [packageName, additionalPackages.length])
         : packageName;
 
     try {
@@ -58,7 +59,7 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
             dryRun: true,
         });
 
-        const choice = await showDryRunModal({ dryRunData, actionLabel, displayName });
+        const choice = await showDryRunModal({ kind, dryRunData, actionLabel, displayName });
         if (choice !== 'confirm') {
             return false;
         }
@@ -105,18 +106,6 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
         return false;
     } finally {
         setBusy(false);
-    }
-}
-
-/**
- * AjaxRequest rejects with the response for HTTP errors, e.g. when another
- * operation is still running. Returns the server's message, if there is one.
- */
-async function resolveErrorMessage(error) {
-    try {
-        return (await error.resolve()).message;
-    } catch {
-        return undefined;
     }
 }
 

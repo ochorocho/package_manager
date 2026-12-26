@@ -36,11 +36,41 @@ test.describe('Package Manager repositories', () => {
         await expect(row).toContainText(repoUrl);
 
         // Remove: click the row's remove icon → confirm in the modal.
-        await row.locator('button[title="Remove repository"]').click();
+        await row.getByRole('button', { name: `Remove repository ${repoName}` }).click();
         await expect(modal).toBeVisible({ timeout: 10000 });
         await expect(modal).toContainText(repoName);
         await backend.modal.click({ name: /^Remove$/i });
         await expect(modal).toBeHidden({ timeout: 15000 });
         await expect(row).toBeHidden({ timeout: 15000 });
+    });
+
+    test('Invalid input is marked at the field and the modal stays open', async ({ backend }) => {
+        await backend.contentFrame.getByRole('button', { name: /Add Repository/i }).click();
+        const modal = backend.modal.locator;
+        const name = modal.getByLabel('Repository Name');
+        await name.fill('not valid!');
+        await backend.modal.click({ name: /Add Repository/i });
+
+        await expect(name).toHaveAttribute('aria-invalid', 'true');
+        await expect(name).toBeFocused();
+        await expect(name).toHaveValue('not valid!');
+        await expect(modal.locator('#repo-url-error')).toBeVisible();
+    });
+
+    test('A failed request keeps the input', async ({ backend, page }) => {
+        await page.route(/package-manager\/add-repository/, (route) => route.fulfill({
+            status: 409,
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'error', message: 'Another operation is running' }),
+        }));
+        await backend.contentFrame.getByRole('button', { name: /Add Repository/i }).click();
+        const modal = backend.modal.locator;
+        await modal.getByLabel('Repository Name').fill('e2e-kept');
+        await modal.getByLabel('URL / Path').fill(repoUrl);
+        await backend.modal.click({ name: /Add Repository/i });
+
+        await expect(modal.getByRole('alert')).toContainText('Another operation is running');
+        await expect(modal.getByLabel('Repository Name')).toHaveValue('e2e-kept');
+        await expect(modal.locator('button[name="add"]')).toBeEnabled();
     });
 });

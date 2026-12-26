@@ -1,9 +1,10 @@
 import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
-import '@typo3/backend/element/spinner-element.js';
-import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
 import { fetchDependencyTree } from '@ochorocho/package-manager/api/composer-api.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
  * `<typo3-package-manager-dependency-tree>`
@@ -16,14 +17,23 @@ export class DependencyTreePanel extends LitElement {
     static properties = {
         tree: { type: Object, state: true },
         loading: { type: Boolean, state: true },
+        error: { type: String, state: true },
         expandedNodes: { type: Object, state: true },
+        activeNode: { type: String, state: true },
     };
 
     constructor() {
         super();
         this.tree = null;
         this.loading = false;
+        this.error = null;
+        this._onOperationCompleted = () => this.refresh();
         this.expandedNodes = new Set();
+        this.activeNode = null;
+    }
+
+    get packages() {
+        return this.tree?.installed ?? [];
     }
 
     createRenderRoot() {
@@ -32,21 +42,23 @@ export class DependencyTreePanel extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
-        if (this.tree === null) {
-            this.refresh();
-        }
+        document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        this.refresh();
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
     async refresh() {
         this.loading = true;
+        this.error = null;
         try {
-            const data = await fetchDependencyTree();
-            if (data.status === 'ok') {
-                this.tree = data.tree;
-            }
+            this.tree = (await fetchDependencyTree()).tree;
         } catch (error) {
-            console.error('Failed to load dependency tree:', error);
-            Notification.error(labels.get('notification.error'), labels.get('dependencyTree.load.error'));
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
         } finally {
             this.loading = false;
         }
@@ -64,7 +76,7 @@ export class DependencyTreePanel extends LitElement {
 
     expandFirstLevel() {
         const next = new Set();
-        for (const pkg of this.tree?.installed ?? []) {
+        for (const pkg of this.packages) {
             if (pkg.requires && pkg.requires.length > 0) {
                 next.add(pkg.name);
             }
@@ -86,7 +98,7 @@ export class DependencyTreePanel extends LitElement {
                 }
             }
         };
-        collect(this.tree?.installed);
+        collect(this.packages);
         this.expandedNodes = next;
     }
 
@@ -95,34 +107,15 @@ export class DependencyTreePanel extends LitElement {
     }
 
     render() {
-        if (this.loading && !this.tree) {
-            return html`
-                <div class="tab-content text-center py-5">
-                    <typo3-backend-spinner size="medium"></typo3-backend-spinner>
-                    <p class="mt-2 mb-0 text-muted">${labels.get('dependencyTree.loading')}</p>
-                </div>
-            `;
+        if (this.error !== null) {
+            return renderError({ message: labels.get('dependencyTree.load.error'), detail: this.error, retry: () => this.refresh() });
         }
-        if (!this.tree || !this.tree.installed) {
-            return html`
-                <div class="tab-content">
-                    <div class="callout callout-info">
-                        <div class="callout-icon">
-                            <span class="icon-emphasized">
-                                <typo3-backend-icon identifier="actions-info" size="small"></typo3-backend-icon>
-                            </span>
-                        </div>
-                        <div class="callout-content">
-                            <div class="callout-body">
-                                <p>${labels.get('dependencyTree.load.hint')}</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            `;
+        if (!this.tree) {
+            return renderLoading(labels.get('dependencyTree.loading'));
         }
+
         return html`
-            <div class="tab-content">
+            <div>
                 <div class="card">
                     <div class="card-header">
                         <div class="card-icon">
@@ -130,7 +123,7 @@ export class DependencyTreePanel extends LitElement {
                         </div>
                         <div class="card-header-body">
                             <h2 class="card-title">${labels.get('dependencyTree.title')}</h2>
-                            <span class="card-subtitle">${labels.get('dependencyTree.subtitle', [this.tree.installed.length])}</span>
+                            <span class="card-subtitle">${labels.get('dependencyTree.subtitle', [this.packages.length])}</span>
                         </div>
                         <div class="card-header-actions">
                             <div class="btn-group" role="group">
@@ -156,8 +149,9 @@ export class DependencyTreePanel extends LitElement {
                         </div>
                     </div>
                     <div class="card-body pm-scroll-600">
-                        <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}">
-                            ${this.tree.installed.map((pkg) => this.renderTreeNode(pkg, 0))}
+                        <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}"
+                            @keydown=${(e) => this.handleKeydown(e)}>
+                            ${this.packages.map((pkg) => this.renderTreeNode(pkg, 1))}
                         </div>
                     </div>
                 </div>
@@ -165,58 +159,119 @@ export class DependencyTreePanel extends LitElement {
         `;
     }
 
-    renderTreeNode(pkg, depth, parentKey = '') {
-        const nodeKey = parentKey ? `${parentKey}>${pkg.name}` : pkg.name;
-        const indent = depth * 1.5;
-        const hasChildren = pkg.requires && pkg.requires.length > 0;
-        const isExpanded = this.expandedNodes.has(nodeKey);
-        const childCount = hasChildren ? pkg.requires.length : 0;
-        const depsLabel = hasChildren
-            ? labels.get(childCount === 1 ? 'dependencyTree.deps.one' : 'dependencyTree.deps.other', [childCount])
-            : '';
+    /**
+     * Keys of the ARIA tree pattern. Only the active node is in the tab order.
+     */
+    handleKeydown(event) {
+        const current = event.target.closest('[role="treeitem"]');
+        if (!current) {
+            return;
+        }
+        const visible = Array.from(this.querySelectorAll('[role="treeitem"]'));
+        const index = visible.indexOf(current);
+        const expanded = current.getAttribute('aria-expanded');
+        let target = null;
 
-        // margin-left is data-driven (one rem step per tree depth), so it stays inline.
+        switch (event.key) {
+            case 'ArrowDown':
+                target = visible[index + 1];
+                break;
+            case 'ArrowUp':
+                target = visible[index - 1];
+                break;
+            case 'Home':
+                target = visible[0];
+                break;
+            case 'End':
+                target = visible[visible.length - 1];
+                break;
+            case 'ArrowRight':
+                if (expanded === 'false') {
+                    this.toggleNode(current.dataset.key);
+                } else if (expanded === 'true') {
+                    target = visible[index + 1];
+                }
+                break;
+            case 'ArrowLeft':
+                if (expanded === 'true') {
+                    this.toggleNode(current.dataset.key);
+                } else {
+                    target = current.parentElement.closest('[role="treeitem"]');
+                }
+                break;
+            case 'Enter':
+            case ' ':
+                if (expanded !== null) {
+                    this.toggleNode(current.dataset.key);
+                }
+                break;
+            default:
+                return;
+        }
+        event.preventDefault();
+        if (target) {
+            this.activeNode = target.dataset.key;
+            target.focus();
+        }
+    }
+
+    renderTreeNode(pkg, level, parentKey = '') {
+        const nodeKey = parentKey ? `${parentKey}>${pkg.name}` : pkg.name;
+        const childCount = pkg.requires?.length ?? 0;
+        const hasChildren = childCount > 0;
+        const isExpanded = hasChildren && this.expandedNodes.has(nodeKey);
+        // Falls back to the first node, also if the active one was collapsed away.
+        const activeKey = this.isVisible(this.activeNode) ? this.activeNode : this.packages[0].name;
+
         return html`
-            <div class="dependency-node"
-                style="margin-left: ${indent}rem;"
-                role="treeitem"
-                aria-expanded="${hasChildren ? isExpanded : nothing}"
-                aria-level="${depth + 1}">
-                <div class="d-flex align-items-center py-1 ${hasChildren ? 'dependency-node-expandable cursor-pointer' : ''}"
-                    @click=${hasChildren ? () => this.toggleNode(nodeKey) : nothing}
-                    @keydown=${hasChildren
-                        ? (e) => {
-                            if (e.key === 'Enter' || e.key === ' ') {
-                                e.preventDefault();
-                                this.toggleNode(nodeKey);
-                            }
-                        }
-                        : nothing}
-                    tabindex="${hasChildren ? '0' : '-1'}">
+            <div class="pm-tree-node" role="treeitem" data-key="${nodeKey}"
+                aria-labelledby="pm-tree-row-${nodeKey}"
+                aria-level="${level}"
+                aria-expanded=${hasChildren ? String(isExpanded) : nothing}
+                tabindex="${nodeKey === activeKey ? '0' : '-1'}">
+                <div class="pm-tree-row ${hasChildren ? 'cursor-pointer' : ''}" id="pm-tree-row-${nodeKey}"
+                    @click=${() => this.handleClick(nodeKey, hasChildren)}>
                     ${hasChildren ? html`
                         <typo3-backend-icon
                             identifier="${isExpanded ? 'actions-caret-down' : 'actions-caret-right'}"
-                            size="small"
-                            class="me-1 flex-shrink-0"></typo3-backend-icon>
-                    ` : html`
-                        <span class="me-1 flex-shrink-0 pm-tree-spacer" aria-hidden="true"></span>
-                    `}
-                    <code class="me-2 flex-shrink-0">${pkg.name}</code>
-                    <span class="badge badge-default me-2 flex-shrink-0">${pkg.version || ''}</span>
+                            size="small"></typo3-backend-icon>
+                    ` : html`<span class="pm-tree-spacer" aria-hidden="true"></span>`}
+                    <strong>${pkg.name}</strong>
+                    <span class="badge badge-default">${pkg.version ?? ''}</span>
                     ${hasChildren && !isExpanded ? html`
-                        <span class="badge badge-info me-2 flex-shrink-0">${depsLabel}</span>
+                        <span class="badge badge-info">${labels.get(
+                            childCount === 1 ? 'dependencyTree.deps.one' : 'dependencyTree.deps.other',
+                            [childCount],
+                        )}</span>
                     ` : nothing}
-                    ${pkg.description ? html`
-                        <small class="text-muted text-truncate pm-truncate-400">${pkg.description}</small>
-                    ` : nothing}
+                    ${pkg.description ? html`<small>${pkg.description}</small>` : nothing}
                 </div>
-                ${hasChildren && isExpanded ? html`
-                    <div class="dependency-children" role="group">
-                        ${pkg.requires.map((child) => this.renderTreeNode(child, depth + 1, nodeKey))}
+                ${isExpanded ? html`
+                    <div class="pm-tree-group" role="group">
+                        ${pkg.requires.map((child) => this.renderTreeNode(child, level + 1, nodeKey))}
                     </div>
                 ` : nothing}
             </div>
         `;
+    }
+
+    /**
+     * A node is visible if all its parents are expanded.
+     */
+    isVisible(nodeKey) {
+        if (nodeKey === null) {
+            return false;
+        }
+        const names = nodeKey.split('>');
+        return this.packages.some((pkg) => pkg.name === names[0])
+            && names.slice(1).every((_name, i) => this.expandedNodes.has(names.slice(0, i + 1).join('>')));
+    }
+
+    handleClick(nodeKey, hasChildren) {
+        this.activeNode = nodeKey;
+        if (hasChildren) {
+            this.toggleNode(nodeKey);
+        }
     }
 }
 

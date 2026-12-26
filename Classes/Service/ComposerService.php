@@ -272,6 +272,10 @@ class ComposerService
             if ($name === '') {
                 continue;
             }
+            // "[none matched]": there is no other version, e.g. for a path repository.
+            if (($package['latest'] ?? '') === '[none matched]') {
+                continue;
+            }
             $outdated[$name] = [
                 'current' => $package['version'] ?? '',
                 'latest' => $package['latest'] ?? '',

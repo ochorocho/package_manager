@@ -1,10 +1,10 @@
 import { html, LitElement } from 'lit';
 import '@typo3/backend/element/icon-element.js';
-import '@typo3/backend/element/spinner-element.js';
-import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
 import { fetchRepositoriesAndAuth } from '@ochorocho/package-manager/api/repository-api.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 import {
     openAddRepositoryModal,
     openRemoveRepositoryModal,
@@ -25,6 +25,7 @@ export class RepositoriesPanel extends LitElement {
         repositories: { type: Array, state: true },
         auth: { type: Array, state: true },
         loading: { type: Boolean, state: true },
+        error: { type: String, state: true },
     };
 
     constructor() {
@@ -32,6 +33,7 @@ export class RepositoriesPanel extends LitElement {
         this.repositories = [];
         this.auth = [];
         this.loading = false;
+        this.error = null;
         this._refresh = () => this.refresh();
     }
 
@@ -54,34 +56,29 @@ export class RepositoriesPanel extends LitElement {
 
     async refresh() {
         this.loading = true;
+        this.error = null;
         try {
             const data = await fetchRepositoriesAndAuth();
-            if (data.status === 'ok') {
-                this.repositories = data.repositories || [];
-                this.auth = data.auth || [];
-            }
+            this.repositories = data.repositories;
+            this.auth = data.auth;
         } catch (error) {
-            console.error('Failed to load repositories:', error);
-            Notification.error(labels.get('notification.error'), labels.get('repositories.load.error'));
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
         } finally {
             this.loading = false;
         }
     }
 
     render() {
+        if (this.error !== null) {
+            return renderError({ message: labels.get('repositories.load.error'), detail: this.error, retry: () => this.refresh() });
+        }
         if (this.loading && this.repositories.length === 0 && this.auth.length === 0) {
-            return html`
-                <div class="tab-content text-center py-5">
-                    <typo3-backend-spinner size="medium"></typo3-backend-spinner>
-                    <p class="mt-2 mb-0 text-muted">${labels.get('repositories.loading')}</p>
-                </div>
-            `;
+            return renderLoading(labels.get('repositories.loading'));
         }
         return html`
-            <div class="tab-content">
-                ${this.renderRepositoryCard()}
-                ${this.renderAuthCard()}
-            </div>
+            ${this.renderRepositoryCard()}
+            ${this.renderAuthCard()}
         `;
     }
 
@@ -106,7 +103,7 @@ export class RepositoriesPanel extends LitElement {
                 </div>
                 ${this.repositories.length > 0 ? this.renderRepositoryTable() : html`
                     <div class="card-body">
-                        <p class="text-muted mb-0">${labels.get('repositories.empty')}</p>
+                        <p class="mb-0">${labels.get('repositories.empty')}</p>
                     </div>
                 `}
             </div>
@@ -122,7 +119,7 @@ export class RepositoriesPanel extends LitElement {
                             <th>${labels.get('repositories.column.name')}</th>
                             <th>${labels.get('repositories.column.type')}</th>
                             <th>${labels.get('repositories.column.url')}</th>
-                            <th class="col-control"><span class="visually-hidden">Actions</span></th>
+                            <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
@@ -133,7 +130,8 @@ export class RepositoriesPanel extends LitElement {
                                 <td><code class="text-break pm-code-small">${repo.url}</code></td>
                                 <td class="col-control">
                                     <button type="button" class="btn btn-danger btn-sm"
-                                        title="${labels.get('repositories.action.remove.title')}"
+                                        title="${labels.get('action.removeRepository.of', [repo.name])}"
+                                        aria-label="${labels.get('action.removeRepository.of', [repo.name])}"
                                         @click=${() => openRemoveRepositoryModal(repo.name, () => this.refresh())}>
                                         <typo3-backend-icon identifier="actions-delete" size="small"></typo3-backend-icon>
                                     </button>
@@ -167,7 +165,7 @@ export class RepositoriesPanel extends LitElement {
                 </div>
                 ${this.auth.length > 0 ? this.renderAuthTable() : html`
                     <div class="card-body">
-                        <p class="text-muted mb-0">${labels.get('auth.empty')}</p>
+                        <p class="mb-0">${labels.get('auth.empty')}</p>
                     </div>
                 `}
             </div>
@@ -182,17 +180,18 @@ export class RepositoriesPanel extends LitElement {
                         <tr>
                             <th>${labels.get('auth.column.host')}</th>
                             <th>${labels.get('auth.column.type')}</th>
-                            <th class="col-control"><span class="visually-hidden">Actions</span></th>
+                            <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         ${this.auth.map((entry) => html`
                             <tr>
-                                <td><code>${entry.host}</code></td>
-                                <td><span class="badge badge-info">${entry.type}</span></td>
+                                <td>${entry.host}</td>
+                                <td><span class="badge badge-info">${labels.get(`auth.type.${entry.type}`)}</span></td>
                                 <td class="col-control">
                                     <button type="button" class="btn btn-danger btn-sm"
-                                        title="${labels.get('auth.action.remove.title')}"
+                                        title="${labels.get('action.removeAuth.of', [entry.host])}"
+                                        aria-label="${labels.get('action.removeAuth.of', [entry.host])}"
                                         @click=${() => openRemoveAuthModal(entry.type, entry.host, () => this.refresh())}>
                                         <typo3-backend-icon identifier="actions-delete" size="small"></typo3-backend-icon>
                                     </button>

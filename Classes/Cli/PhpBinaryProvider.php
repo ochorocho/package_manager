@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Cli;
 
+use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PhpCliDetector\PhpCliDetector;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -17,7 +18,6 @@ class PhpBinaryProvider
 {
     private const CACHE_TAG = 'php_binary';
     private const CACHE_TTL = 86400;
-    private const SETTING_HINT = 'Set the path to a PHP CLI binary in Settings > Extension Configuration > package_manager > phpBinary.';
 
     private ?PhpBinary $phpBinary = null;
 
@@ -26,6 +26,7 @@ class PhpBinaryProvider
         private readonly ExtensionConfiguration $extensionConfiguration,
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
+        private readonly Labels $labels,
     ) {}
 
     public function get(): PhpBinary
@@ -68,7 +69,7 @@ class PhpBinaryProvider
     {
         if (!str_starts_with($path, '/')) {
             return PhpBinary::unusable(
-                sprintf('The configured PHP binary "%s" is not an absolute path. %s', $path, self::SETTING_HINT),
+                $this->labels->get('phpBinary.error.notAbsolute', $path),
                 true
             );
         }
@@ -76,7 +77,7 @@ class PhpBinaryProvider
         $validation = $this->detector->validateBinaryWithDetails($path);
         if (!$validation->valid && !$validation->isCgi()) {
             return PhpBinary::unusable(
-                sprintf('The configured PHP binary can not be used: %s. %s', rtrim($validation->error ?? $path, '.'), self::SETTING_HINT),
+                $this->labels->get('phpBinary.error.invalid', rtrim($validation->error ?? $path, '.')),
                 true
             );
         }
@@ -106,12 +107,11 @@ class PhpBinaryProvider
             $detection->availableVersions
         );
 
-        return PhpBinary::unusable(sprintf(
-            'No PHP CLI binary matching the web PHP version %s was found.%s %s',
-            $detection->fpmVersion,
-            $available === [] ? '' : ' Found instead: ' . implode(', ', $available) . '.',
-            self::SETTING_HINT
-        ));
+        return PhpBinary::unusable(
+            $available === []
+                ? $this->labels->get('phpBinary.error.notFound', $detection->fpmVersion)
+                : $this->labels->get('phpBinary.error.otherFound', $detection->fpmVersion, implode(', ', $available))
+        );
     }
 
     private function getConfiguredPath(): string

@@ -18,6 +18,7 @@ use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
+use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -98,7 +99,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             ->updatePackage((new ServerRequest())->withParsedBody(['packages' => ['a/b']]));
 
         self::assertSame(409, $response->getStatusCode());
-        self::assertSame('Still running', $this->decode($response)['message']);
+        self::assertStringStartsWith('Another package operation', $this->decode($response)['message']);
     }
 
     #[Test]
@@ -122,8 +123,9 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class)),
             self::createStub(PhpBinaryProvider::class),
             self::createStub(ComposerBinaryProvider::class),
-            new ComposerOutputParser(),
+            new ComposerOutputParser(new EnglishLabels()),
             $lock ?? new OperationLock(new LockFactory()),
+            new EnglishLabels(),
         );
     }
 

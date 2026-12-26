@@ -21,7 +21,7 @@ test.describe('Package Manager dry-run flow', () => {
     async function startInstall(backend: BackendHelper, page: Page, packageName: string): Promise<Locator> {
         await backend.contentFrame.getByRole('tab', { name: /Search Registry/i }).click();
 
-        const searchInput = backend.contentFrame.locator('input[type="search"]');
+        const searchInput = backend.contentFrame.getByRole('searchbox', { name: 'Search packages' });
         await expect(searchInput).toBeVisible();
         // The search starts delayed, so the page can't tell yet whether it is done.
         const searchResponse = page.waitForResponse(/package-manager\/search/, { timeout: 30000 });
@@ -31,7 +31,7 @@ test.describe('Package Manager dry-run flow', () => {
         const row = backend.contentFrame.locator('tr', {
             has: backend.contentFrame.getByText(packageName, { exact: true }),
         });
-        const installButton = row.locator('button[title="Install package"]').first();
+        const installButton = row.getByRole('button', { name: `Install ${packageName}` }).first();
         // The results are rendered shortly after the response.
         await installButton.waitFor({ timeout: 10000 }).catch(() => {});
         test.skip(!(await installButton.isVisible()), 'Package not found (Packagist unreachable).');
@@ -51,10 +51,11 @@ test.describe('Package Manager dry-run flow', () => {
         await modal.locator('.modal-footer button[name="install"]').click();
 
         await expect(modal.filter({ hasText: /Dry Run/i })).toBeVisible({ timeout: 60000 });
-        await expect(modal.locator('.callout').first()).toContainText(`require georgringer/news ${suggestedPackage}`);
+        await expect(modal.locator('code')).toContainText(`require georgringer/news ${suggestedPackage}`);
         await expect(installButton).toBeDisabled();
 
-        await backend.modal.click({ name: /Cancel/i });
+        // Reads "Close" if the suggested package does not support this TYPO3 version.
+        await modal.locator('.modal-footer button[name="cancel"]').click();
         await expect(modal).toBeHidden({ timeout: 15000 });
         await expect(installButton).toBeEnabled();
     });
@@ -65,7 +66,7 @@ test.describe('Package Manager dry-run flow', () => {
 
         const modal = backend.modal.locator;
         await expect(modal.filter({ hasText: /Dry Run/i })).toBeVisible({ timeout: 60000 });
-        await expect(modal.locator('tbody tr', { hasText: 'georgringer/numbered-pagination' })).toContainText('installing');
+        await expect(modal.locator('tbody tr', { hasText: 'georgringer/numbered-pagination' })).toContainText('Install');
 
         await modal.locator('.modal-header button').last().click();
         await expect(modal).toBeHidden({ timeout: 15000 });

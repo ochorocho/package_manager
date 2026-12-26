@@ -10,12 +10,11 @@ namespace Ochorocho\PackageManager\Service;
  */
 final class ComposerOutputParser
 {
-    private const SUMMARY_VERBS = [
-        'installing' => 'install',
-        'updating' => 'update',
-        'downgrading' => 'downgrade',
-        'removing' => 'remove',
-    ];
+    private const ACTIONS = ['installing', 'updating', 'downgrading', 'removing'];
+
+    public function __construct(
+        private readonly Labels $labels,
+    ) {}
 
     /**
      * @return array{
@@ -38,7 +37,7 @@ final class ComposerOutputParser
             'operations' => $operations,
             'warnings' => $warnings,
             'errors' => $errors,
-            'summary' => $this->summarize($operations, $warnings, $errors, $success),
+            'summary' => $this->summarize($operations, $errors, $success),
         ];
     }
 
@@ -87,18 +86,18 @@ final class ComposerOutputParser
         $errors = [];
 
         if (preg_match('/Could not find (?:a (?:matching )?version of )?package ([^\s,]+?)[.,]?\s/', $output, $match) === 1) {
-            $errors[] = sprintf('Package "%s" was not found or has no version matching your constraints.', $match[1]);
+            $errors[] = $this->labels->get('composer.error.packageNotFound', $match[1]);
         }
         if (str_contains($output, 'Your requirements could not be resolved')) {
-            $errors[] = 'Dependency conflict: The package requirements cannot be satisfied with your current dependencies.';
+            $errors[] = $this->labels->get('composer.error.conflict');
             preg_match_all('/^    - (.+)$/m', $output, $problems);
             $errors = [...$errors, ...array_map('trim', $problems[1])];
         }
         if (preg_match('/Authentication required|Could not authenticate against|Invalid credentials/i', $output) === 1) {
-            $errors[] = 'Authentication required: Add the credentials for this host in the Repositories tab.';
+            $errors[] = $this->labels->get('composer.error.authentication');
         }
         if (preg_match('/Could not fetch|Failed to download|could not be downloaded/i', $output) === 1) {
-            $errors[] = 'Network error: Failed to download package. Please check your internet connection and try again.';
+            $errors[] = $this->labels->get('composer.error.network');
         }
 
         return array_values(array_unique($errors));
@@ -106,31 +105,24 @@ final class ComposerOutputParser
 
     /**
      * @param list<array{action: string, package: string, version: string, newVersion?: string}> $operations
-     * @param list<string> $warnings
      * @param list<string> $errors
      */
-    private function summarize(array $operations, array $warnings, array $errors, bool $success): string
+    private function summarize(array $operations, array $errors, bool $success): string
     {
         if (!$success) {
-            return $errors === []
-                ? 'Composer failed. See the output for details.'
-                : 'Composer reported a problem that prevents this operation.';
+            return $this->labels->get($errors === [] ? 'composer.summary.failed' : 'composer.summary.problem');
         }
         if ($operations === []) {
-            return 'No changes required.';
+            return $this->labels->get('composer.summary.noChanges');
         }
 
         $counts = array_count_values(array_column($operations, 'action'));
         $parts = [];
-        foreach (self::SUMMARY_VERBS as $action => $verb) {
+        foreach (self::ACTIONS as $action) {
             if (isset($counts[$action])) {
-                $parts[] = sprintf('%d to %s', $counts[$action], $verb);
+                $parts[] = $this->labels->get('composer.summary.' . $action, $counts[$action]);
             }
         }
-        $summary = 'Packages: ' . implode(', ', $parts) . '.';
-        if ($warnings !== []) {
-            $summary .= sprintf(' (%d warning%s)', count($warnings), count($warnings) > 1 ? 's' : '');
-        }
-        return $summary;
+        return implode(', ', $parts);
     }
 }

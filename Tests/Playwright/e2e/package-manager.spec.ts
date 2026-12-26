@@ -45,7 +45,7 @@ test.describe('Package Manager module', () => {
     test('Search input enforces minimum length hint', async ({ backend }) => {
         await backend.contentFrame.getByRole('tab', { name: /Search Registry/i }).click();
 
-        const searchInput = backend.contentFrame.locator('input[type="search"]');
+        const searchInput = backend.contentFrame.getByRole('searchbox', { name: 'Search packages' });
         await expect(searchInput).toBeVisible();
         await expect(searchInput).toHaveAttribute('placeholder', /Search packages across all repositories/i);
 

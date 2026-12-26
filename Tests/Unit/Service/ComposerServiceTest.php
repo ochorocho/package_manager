@@ -47,6 +47,14 @@ final class ComposerServiceTest extends UnitTestCase
     }
 
     #[Test]
+    public function packagesWithoutMatchingVersionAreNotOutdated(): void
+    {
+        $json = '{"installed":[{"name":"a/b","version":"dev-main","latest":"[none matched]","latest-status":"update-possible"}]}';
+
+        self::assertSame([], $this->createSubject(new CliResult(true, $json, '', 0))->getOutdatedPackages());
+    }
+
+    #[Test]
     public function failedDependencyTreeIsNotEmptyTree(): void
     {
         $this->expectException(ComposerCommandFailedException::class);
