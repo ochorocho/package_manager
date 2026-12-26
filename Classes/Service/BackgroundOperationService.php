@@ -6,8 +6,8 @@ namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 
@@ -35,13 +35,13 @@ class BackgroundOperationService
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
      * @param list<string> $packages Empty to update all packages
      * @throws OperationInProgressException
      */
-    public function start(string $kind, array $packages, bool $dryRun, UpdateOptions $updateOptions, int $userId): Operation
+    public function start(string $kind, array $packages, bool $dryRun, OperationOptions $options, int $userId): Operation
     {
-        $operation = new Operation(bin2hex(random_bytes(16)), $kind, $packages, $dryRun, $updateOptions, $userId, time());
+        $operation = new Operation(bin2hex(random_bytes(16)), $kind, $packages, $dryRun, $options, $userId, time());
 
         $this->lock->run(function () use ($operation): void {
             $current = $this->store->load();
@@ -75,7 +75,7 @@ class BackgroundOperationService
             $this->store->save($operation);
 
             try {
-                $result = $this->orchestrator->execute($operation->kind, $operation->packages, $operation->dryRun, $operation->updateOptions);
+                $result = $this->orchestrator->execute($operation->kind, $operation->packages, $operation->dryRun, $operation->options);
             } catch (ComposerNotFoundException $e) {
                 $result = $this->createFailure($operation, $e->getMessage());
             }

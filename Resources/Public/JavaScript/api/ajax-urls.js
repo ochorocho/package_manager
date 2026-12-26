@@ -32,8 +32,8 @@ export function url(key) {
  * Convenience: resolve the URL for a composer operation by its kind.
  *
  * Maps directly onto Configuration/Backend/AjaxRoutes.php route keys
- * (`require`, `update`, `remove`).
+ * (`require`, `update`, `remove`). All others share one route.
  */
 export function operationUrl(kind) {
-    return url(kind);
+    return url(['require', 'update', 'remove'].includes(kind) ? kind : 'maintenance');
 }

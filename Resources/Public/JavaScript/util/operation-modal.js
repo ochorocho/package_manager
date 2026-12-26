@@ -86,7 +86,7 @@ function renderRemainingDependents(dependents) {
 }
 
 function isUpToDate(kind, dryRunData) {
-    return kind === 'update' && dryRunData.success && (dryRunData.parsed?.operations ?? []).length === 0;
+    return ['update', 'install'].includes(kind) && dryRunData.success && (dryRunData.parsed?.operations ?? []).length === 0;
 }
 
 /**
@@ -103,7 +103,7 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
                     ${renderRemovalWarning(kind, operations)}
                     ${renderRemainingDependents(dependents)}
                     ${operations.length > 0 ? renderOperations(operations, summary) : html`<p>${summary}</p>`}
-                    ${isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
+                    ${kind === 'update' && isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
                 `
                 : renderCallout('danger', 'actions-exclamation-circle', labels.get('operation.dryRun.failed'), html`
                     ${errors.length > 0 ? renderList(errors) : html`<p>${summary}</p>`}
@@ -155,6 +155,39 @@ export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel
             size: Modal.sizes.large,
             severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.error,
             buttons,
+        });
+        modal.addEventListener('typo3-modal-hidden', () => resolve(choice), { once: true });
+    });
+}
+
+/**
+ * Ask before an operation that Composer can't preview. Resolves like `showDryRunModal`.
+ */
+export function showConfirmModal({ kind, actionLabel, displayName }) {
+    return new Promise((resolve) => {
+        let choice = 'cancel';
+        const modal = Modal.advanced({
+            title: labels.get('operation.confirm.title', [actionLabel, displayName]),
+            content: html`<p>${labels.get(`operation.confirm.${kind}`)}</p>`,
+            size: Modal.sizes.small,
+            severity: SeverityEnum.warning,
+            buttons: [
+                {
+                    text: labels.get('modal.button.cancel'),
+                    btnClass: 'btn-default',
+                    name: 'cancel',
+                    trigger: (_e, currentModal) => currentModal.hideModal(),
+                },
+                {
+                    text: actionLabel,
+                    btnClass: 'btn-warning',
+                    name: 'confirm',
+                    trigger: (_e, currentModal) => {
+                        choice = 'confirm';
+                        currentModal.hideModal();
+                    },
+                },
+            ],
         });
         modal.addEventListener('typo3-modal-hidden', () => resolve(choice), { once: true });
     });

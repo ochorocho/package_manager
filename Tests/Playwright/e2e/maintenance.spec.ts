@@ -1,0 +1,114 @@
+import { test, expect } from '../fixtures/setup-fixtures';
+
+/**
+ * Only harmless commands run for real: the preview of `composer install`,
+ * the diagnosis and the rebuild of the autoloader.
+ */
+test.describe('Package Manager maintenance', () => {
+    test('Restoring packages is previewed and stops if nothing is missing', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Restore packages' }).click({ timeout: 60000 });
+
+        const modal = backend.modal.locator;
+        await expect(modal.locator('code')).toContainText('composer install --no-interaction', { timeout: 80000 });
+        await expect(modal.getByRole('alert')).toHaveCount(0);
+        await modal.locator('button[name="cancel"]').click();
+        await expect(frame.getByRole('button', { name: 'Restore packages' })).toBeEnabled();
+    });
+
+    test('The autoloader is rebuilt after a confirmation', async ({ backend, page }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        const button = frame.getByRole('button', { name: 'Rebuild autoloader' });
+        await button.click({ timeout: 60000 });
+        await expect(backend.modal.locator).toContainText('Packages stay unchanged');
+        await backend.modal.locator.locator('button[name="cancel"]').click();
+        await expect(button).toBeEnabled();
+
+        await button.click();
+        await backend.modal.locator.locator('button[name="confirm"]').click();
+        await expect(page.locator('body')).toContainText('Rebuild autoloader completed', { timeout: 80000 });
+    });
+
+    test('A failed command shows its output', async ({ backend, page }) => {
+        await page.route(/package-manager\/maintenance/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                operation: {
+                    id: 'mocked', kind: 'clear-cache', packages: [], dryRun: false, isDone: true, isOwn: true,
+                    result: {
+                        status: 'error', success: false, command: 'composer clear-cache', output: '', errorOutput: 'Permission denied',
+                        parsed: { operations: [], warnings: [], errors: [], summary: 'Failed' },
+                    },
+                },
+            }),
+        }));
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Clear Composer cache' }).click({ timeout: 60000 });
+        await backend.modal.locator.locator('button[name="confirm"]').click();
+
+        await expect(backend.modal.locator.filter({ hasText: 'Permission denied' })).toBeVisible();
+    });
+
+    test('The diagnosis lists its findings', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Run diagnosis' }).click({ timeout: 60000 });
+
+        const diagnosis = frame.locator('typo3-package-manager-composer-diagnosis');
+        await expect(diagnosis).toContainText(/\d+ of \d+ checks passed/, { timeout: 80000 });
+        await diagnosis.getByText('Show all output').click();
+        await expect(diagnosis.locator('.pm-output-block')).toContainText('Checking composer.json');
+    });
+
+    test('Unmet requirements are named', async ({ backend, page }) => {
+        await page.route(/package-manager\/composer-info/, async (route) => {
+            const response = await route.fetch();
+            const data = await response.json();
+            data.info.diagnostics.unmetRequirements = [
+                { name: 'ext-nope', version: 'n/a', isMissing: true, constraint: '*', source: 'vendor/package' },
+            ];
+            await route.fulfill({ response, json: data });
+        });
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+
+        await expect(backend.contentFrame.locator('typo3-package-manager-composer-info'))
+            .toContainText('ext-nope is missing, vendor/package requires *', { timeout: 60000 });
+    });
+
+    test('Reinstalling a package needs a confirmation', async ({ backend }) => {
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('button', { name: 'Show details of b13/container' }).click();
+        await backend.modal.locator.getByRole('button', { name: 'Reinstall package' }).click({ timeout: 60000 });
+
+        const confirm = backend.modal.locator.filter({ hasText: 'Reinstall: b13/container' });
+        await expect(confirm).toContainText('Changes made to its files are lost');
+        await confirm.locator('button[name="cancel"]').click();
+        await expect(backend.contentFrame.getByRole('button', { name: 'Show details of b13/container' })).toBeEnabled();
+    });
+
+    test('A package can be installed for development only', async ({ backend, page }) => {
+        const bodies: string[] = [];
+        await page.route(/package-manager\/require(\?|$)/, async (route) => {
+            bodies.push(route.request().postData() ?? '');
+            await route.fulfill({ status: 409, contentType: 'application/json', body: '{"status":"error","message":"Stopped by the test"}' });
+        });
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await frame.getByLabel('Install for development only').check();
+        await frame.getByRole('searchbox', { name: 'Search packages' }).fill('numbered-pagination');
+        await frame.getByRole('button', { name: 'Install georgringer/numbered-pagination' }).click({ timeout: 60000 });
+
+        await expect(page.locator('body')).toContainText('Stopped by the test', { timeout: 60000 });
+        expect(bodies[0]).toMatch(/dev\W+(true|1)/);
+    });
+});

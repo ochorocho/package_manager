@@ -7,10 +7,10 @@ namespace Ochorocho\PackageManager\Controller;
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Dto\PackageName;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
@@ -22,6 +22,7 @@ use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
+use Ochorocho\PackageManager\Service\DiagnosisService;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
@@ -61,6 +62,7 @@ class PackageManagerAjaxController
         private readonly OperationLock $operationLock,
         private readonly Labels $labels,
         private readonly DependencyService $dependencyService,
+        private readonly DiagnosisService $diagnosisService,
         private readonly Context $context,
     ) {}
 
@@ -302,8 +304,61 @@ class PackageManagerAjaxController
             return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
         }
 
-        $options = new UpdateOptions($input->getBool('patchOnly'), $input->getBool('minimalChanges'));
+        $options = new OperationOptions($input->getBool('patchOnly'), $input->getBool('minimalChanges'), $input->getBool('dev'));
 
+        return $this->startOperation($kind, $packages, $dryRun, $options);
+    }
+
+    /**
+     * Restore or repair the installation. Only "install" has a dry run, the
+     * others need the confirmation at once.
+     */
+    public function maintain(ServerRequestInterface $request): ResponseInterface
+    {
+        $input = RequestInput::fromBody($request->getParsedBody());
+        $kind = $input->getString('kind');
+        if (!in_array($kind, ['install', 'reinstall', 'dump-autoload', 'clear-cache'], true)) {
+            return $this->errorResponse($this->labels->get('error.unknownOperation'), 400);
+        }
+
+        $packages = $kind === 'reinstall' ? $input->getStringList('packages') : [];
+        if ($kind === 'reinstall' && $packages === []) {
+            return $this->errorResponse($this->labels->get('error.packageRequired'), 400);
+        }
+        foreach ($packages as $package) {
+            if (!PackageName::isValid($package)) {
+                return $this->invalidPackageNameResponse();
+            }
+            if (!isset($this->composerService->getInstalledPackages()[$package])) {
+                return $this->errorResponse($this->labels->get('error.notInstalled', $package), 404);
+            }
+        }
+
+        $dryRun = $kind === 'install' && $input->getBool('dryRun', true);
+        if (!$dryRun && !$input->getBool('confirmed')) {
+            return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
+        }
+
+        return $this->startOperation($kind, $packages, $dryRun, new OperationOptions());
+    }
+
+    /**
+     * Run "composer diagnose"
+     */
+    public function diagnose(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            ...$this->diagnosisService->diagnose(),
+        ]));
+    }
+
+    /**
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
+     * @param list<string> $packages
+     */
+    private function startOperation(string $kind, array $packages, bool $dryRun, OperationOptions $options): JsonResponse
+    {
         return $this->respond(fn(): JsonResponse => new JsonResponse([
             'status' => 'ok',
             'operation' => $this->describeOperation(
@@ -443,7 +498,10 @@ class PackageManagerAjaxController
 
         if ($composerAvailable && $phpBinary->isUsable()) {
             $info['binaryInfo'] = $this->composerService->getComposerBinaryInfo();
-            $info['diagnostics'] = $this->composerService->getComposerDiagnostics();
+            $info['diagnostics'] = [
+                ...$this->composerService->getComposerDiagnostics(),
+                'unmetRequirements' => $this->diagnosisService->getUnmetPlatformRequirements(),
+            ];
         }
 
         return new JsonResponse([

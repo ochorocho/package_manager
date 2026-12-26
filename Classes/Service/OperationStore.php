@@ -6,8 +6,8 @@ namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
 use TYPO3\CMS\Core\Core\Environment;
 
 /**
@@ -17,7 +17,7 @@ use TYPO3\CMS\Core\Core\Environment;
  */
 class OperationStore
 {
-    private const CLASSES = [Operation::class, OperationState::class, OperationResult::class, UpdateOptions::class, ComposerResult::class];
+    private const CLASSES = [Operation::class, OperationState::class, OperationResult::class, OperationOptions::class, ComposerResult::class];
 
     public function load(): ?Operation
     {

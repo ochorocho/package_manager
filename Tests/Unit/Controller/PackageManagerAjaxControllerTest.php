@@ -8,8 +8,8 @@ use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Controller\PackageManagerAjaxController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Search\PackageSearchService;
@@ -18,6 +18,7 @@ use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
+use Ochorocho\PackageManager\Service\DiagnosisService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
@@ -146,11 +147,61 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     {
         $operationService = $this->createMock(BackgroundOperationService::class);
         $operationService->expects(self::once())->method('start')
-            ->with('update', [], true, new UpdateOptions(patchOnly: true))
+            ->with('update', [], true, new OperationOptions(patchOnly: true))
             ->willReturn($this->createOperation(OperationState::Starting));
 
         $this->createSubject(operationService: $operationService)
             ->updatePackage((new ServerRequest())->withParsedBody(['all' => 'true', 'patchOnly' => 'true']));
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int}>
+     */
+    public static function rejectedMaintenance(): iterable
+    {
+        yield 'unknown command' => [['kind' => 'self-update', 'confirmed' => '1', 'dryRun' => '0'], 400];
+        yield 'rebuild without confirmation' => [['kind' => 'dump-autoload'], 400];
+        yield 'reinstall with a dry run, which Composer does not have' => [['kind' => 'reinstall', 'packages' => ['a/b'], 'dryRun' => '1'], 400];
+        yield 'reinstall without package' => [['kind' => 'reinstall', 'confirmed' => '1'], 400];
+        yield 'reinstall with option' => [['kind' => 'reinstall', 'packages' => ['--working-dir=/'], 'confirmed' => '1'], 400];
+        yield 'reinstall of a missing package' => [['kind' => 'reinstall', 'packages' => ['c/d'], 'confirmed' => '1'], 404];
+        yield 'restore without confirmation' => [['kind' => 'install', 'dryRun' => '0'], 400];
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     */
+    #[Test]
+    #[DataProvider('rejectedMaintenance')]
+    public function invalidMaintenanceIsRejected(array $body, int $status): void
+    {
+        $composerService = self::createStub(ComposerService::class);
+        $composerService->method('getInstalledPackages')->willReturn(['a/b' => ['name' => 'a/b']]);
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::never())->method('start');
+
+        $response = $this->createSubject($composerService, $operationService)->maintain((new ServerRequest())->withParsedBody($body));
+
+        self::assertSame($status, $response->getStatusCode());
+    }
+
+    #[Test]
+    #[TestWith([['kind' => 'install'], 'install', [], true])]
+    #[TestWith([['kind' => 'install', 'dryRun' => '0', 'confirmed' => '1'], 'install', [], false])]
+    #[TestWith([['kind' => 'reinstall', 'packages' => ['a/b'], 'confirmed' => '1'], 'reinstall', ['a/b'], false])]
+    #[TestWith([['kind' => 'clear-cache', 'confirmed' => '1'], 'clear-cache', [], false])]
+    public function maintenanceIsStarted(array $body, string $kind, array $packages, bool $dryRun): void
+    {
+        $composerService = self::createStub(ComposerService::class);
+        $composerService->method('getInstalledPackages')->willReturn(['a/b' => ['name' => 'a/b']]);
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::once())->method('start')
+            ->with($kind, $packages, $dryRun)
+            ->willReturn($this->createOperation(OperationState::Starting));
+
+        $response = $this->createSubject($composerService, $operationService)->maintain((new ServerRequest())->withParsedBody($body));
+
+        self::assertSame(202, $response->getStatusCode());
     }
 
     #[Test]
@@ -202,6 +253,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             new OperationLock(new LockFactory()),
             new EnglishLabels(),
             self::createStub(DependencyService::class),
+            self::createStub(DiagnosisService::class),
             new Context(),
         );
     }
@@ -213,7 +265,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             'require',
             ['a/b'],
             true,
-            new UpdateOptions(),
+            new OperationOptions(),
             1,
             0,
             $state,

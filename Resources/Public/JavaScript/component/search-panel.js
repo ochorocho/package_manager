@@ -40,6 +40,7 @@ export class SearchPanel extends LitElement {
         busy: { type: Boolean, state: true },
         error: { type: String, state: true },
         extensionsOnly: { type: Boolean, state: true },
+        dev: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -54,6 +55,7 @@ export class SearchPanel extends LitElement {
         this.loading = false;
         this.error = null;
         this.extensionsOnly = true;
+        this.dev = false;
         this._requestId = 0;
         this.busy = isBusy();
         this._onBusyChanged = () => {
@@ -159,13 +161,13 @@ export class SearchPanel extends LitElement {
             suggestData = await fetchSuggestions(packageName);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
-            await runOperation('require', [packageName]);
+            await runOperation('require', [packageName], { options: { dev: this.dev } });
             return;
         }
         const hasSuggestions =
             suggestData?.status === 'ok' && Object.keys(suggestData.suggestions || {}).length > 0;
         if (!hasSuggestions) {
-            await runOperation('require', [packageName]);
+            await runOperation('require', [packageName], { options: { dev: this.dev } });
             return;
         }
         this.openSuggestionsModal(packageName, suggestData.suggestions);
@@ -218,6 +220,7 @@ export class SearchPanel extends LitElement {
                         const selected = Array.from(checked).map((cb) => cb.value);
                         modal.hideModal();
                         await runOperation('require', [packageName, ...selected], {
+                            options: { dev: this.dev },
                             displayName: selected.length > 0
                                 ? labels.get('operation.suggested', [packageName, selected.length])
                                 : packageName,
@@ -271,6 +274,12 @@ export class SearchPanel extends LitElement {
                         .checked=${this.extensionsOnly} ?disabled=${disabled}
                         @change=${(e) => { this.extensionsOnly = e.target.checked; this.performSearch(); }}>
                     <label class="form-check-label" for="pm-extensions-only">${labels.get('search.extensionsOnly')}</label>
+                </div>
+                <div class="form-check mt-2">
+                    <input type="checkbox" class="form-check-input" id="pm-dev"
+                        .checked=${this.dev} ?disabled=${disabled}
+                        @change=${(e) => { this.dev = e.target.checked; }}>
+                    <label class="form-check-label" for="pm-dev">${labels.get('search.dev')}</label>
                 </div>
             </div>
         `;

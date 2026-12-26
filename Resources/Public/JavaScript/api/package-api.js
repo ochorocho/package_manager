@@ -79,11 +79,10 @@ export async function searchPackages(query, page = 1, extensionsOnly = false) {
 }
 
 /**
- * Start a require/update/remove operation in the background. `kind` matches
- * the route key, `body` is whatever the endpoint expects (packages, dryRun…).
+ * Start an operation in the background, see `operationUrl()` for `kind`. `body` is whatever the endpoint expects (packages, dryRun…).
  */
 export async function startOperation(kind, body) {
-    const response = await new AjaxRequest(operationUrl(kind)).post(body);
+    const response = await new AjaxRequest(operationUrl(kind)).post({ ...body, kind });
     return (await response.resolve()).operation;
 }
 

@@ -12,7 +12,7 @@ use Ochorocho\PackageManager\Service\OperationResult;
 final readonly class Operation
 {
     /**
-     * @param 'require'|'update'|'remove' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
      * @param list<string> $packages
      */
     public function __construct(
@@ -20,7 +20,7 @@ final readonly class Operation
         public string $kind,
         public array $packages,
         public bool $dryRun,
-        public UpdateOptions $updateOptions,
+        public OperationOptions $options,
         public int $userId,
         public int $createdAt,
         public OperationState $state = OperationState::Starting,
@@ -34,7 +34,7 @@ final readonly class Operation
             $this->kind,
             $this->packages,
             $this->dryRun,
-            $this->updateOptions,
+            $this->options,
             $this->userId,
             $this->createdAt,
             $state,
