@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   php-qa:
-    name: PHPStan + PHP-CS-Fixer
+    name: PHPUnit + PHPStan + PHP-CS-Fixer
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,6 +30,9 @@ jobs:
         # `composer update` inside Build/ and provisions the database,
         # so the phpstan + cs-fixer binaries are ready immediately after.
         run: ddev start
+
+      - name: PHPUnit
+        run: ddev exec composer ci:php:unit
 
       - name: PHPStan (level 5 + strict rules)
         run: ddev exec composer ci:php:stan

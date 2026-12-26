@@ -81,13 +81,12 @@ export class ComposerInfoPanel extends LitElement {
 
         const info = this.info;
         const binary = info.binaryInfo || {};
-        const diag = info.diagnostics || {};
 
         return html`
             <div class="tab-content">
                 <div class="row">
                     ${this.renderBinaryCard(info, binary)}
-                    ${this.renderDiagnosticsCard(diag)}
+                    ${info.diagnostics ? this.renderDiagnosticsCard(info.diagnostics) : nothing}
                 </div>
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
                 ${this.renderDryRunCallout()}
@@ -135,6 +134,7 @@ export class ComposerInfoPanel extends LitElement {
                             ` : nothing}
                             <dt class="col-sm-5">${labels.get('composerInfo.binary.phpVersion')}</dt>
                             <dd class="col-sm-7"><code>${info.phpVersion}</code></dd>
+                            ${this.renderPhpBinary(info.phpBinary || {})}
                             ${binary.projectPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.projectPath')}</dt>
                                 <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.projectPath}</code></dd>
@@ -143,6 +143,30 @@ export class ComposerInfoPanel extends LitElement {
                     </div>
                 </div>
             </div>
+        `;
+    }
+
+    renderPhpBinary(phpBinary) {
+        if (!phpBinary.path) {
+            return html`
+                <dt class="col-sm-5">${labels.get('composerInfo.binary.phpCliPath')}</dt>
+                <dd class="col-sm-7">
+                    <span class="badge badge-danger">${labels.get('composerInfo.binary.phpCli.notFound')}</span>
+                </dd>
+            `;
+        }
+        return html`
+            <dt class="col-sm-5">${labels.get('composerInfo.binary.phpCliVersion')}</dt>
+            <dd class="col-sm-7">
+                <code>${phpBinary.version}</code>
+                <span class="badge ${phpBinary.matchesWebVersion ? 'badge-success' : 'badge-warning'} ms-1">
+                    ${phpBinary.isConfigured
+                        ? labels.get('composerInfo.binary.phpCli.configured')
+                        : labels.get('composerInfo.binary.phpCli.detected')}
+                </span>
+            </dd>
+            <dt class="col-sm-5">${labels.get('composerInfo.binary.phpCliPath')}</dt>
+            <dd class="col-sm-7"><code class="text-break pm-code-small">${phpBinary.path}</code></dd>
         `;
     }
 

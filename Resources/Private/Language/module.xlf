@@ -14,6 +14,11 @@
             <trans-unit id="shell.refresh.success"><source>Packages refreshed</source></trans-unit>
             <trans-unit id="shell.refresh.error"><source>Failed to refresh packages</source></trans-unit>
 
+            <!-- PHP binary for Composer and the TYPO3 CLI -->
+            <trans-unit id="phpBinary.error.title"><source>Composer can not be used</source></trans-unit>
+            <trans-unit id="phpBinary.mismatch.title"><source>Different PHP versions</source></trans-unit>
+            <trans-unit id="phpBinary.mismatch.body"><source>The configured PHP binary %s has version %s, which differs from the PHP version of the website. Composer may install packages that don't fit.</source></trans-unit>
+
             <!-- Common notifications -->
             <trans-unit id="notification.success"><source>Success</source></trans-unit>
             <trans-unit id="notification.warning"><source>Warning</source></trans-unit>
@@ -77,7 +82,12 @@
             <trans-unit id="composerInfo.binary.path"><source>Binary Path</source></trans-unit>
             <trans-unit id="composerInfo.binary.foundVia"><source>Found via</source></trans-unit>
             <trans-unit id="composerInfo.binary.composerHome"><source>COMPOSER_HOME</source></trans-unit>
-            <trans-unit id="composerInfo.binary.phpVersion"><source>PHP Version</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpVersion"><source>PHP Version (web)</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCliVersion"><source>PHP Version (CLI)</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCliPath"><source>PHP CLI Path</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCli.notFound"><source>Not found</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCli.configured"><source>configured</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCli.detected"><source>detected</source></trans-unit>
             <trans-unit id="composerInfo.binary.projectPath"><source>Project Path</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.title"><source>Diagnostics</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.composerJson"><source>composer.json</source></trans-unit>

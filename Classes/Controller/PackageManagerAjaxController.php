@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Controller;
 
+use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\ComposerService;
@@ -37,6 +38,7 @@ class PackageManagerAjaxController
         private readonly RepositoryService $repositoryService,
         private readonly PackageSearchService $packageSearchService,
         private readonly PackageOperationOrchestrator $operationOrchestrator,
+        private readonly PhpBinaryProvider $phpBinaryProvider,
     ) {}
 
     /**
@@ -333,14 +335,16 @@ class PackageManagerAjaxController
     public function getComposerInfo(ServerRequestInterface $request): ResponseInterface
     {
         $composerAvailable = $this->composerService->isComposerAvailable();
+        $phpBinary = $this->phpBinaryProvider->get();
 
         $info = [
             'composerAvailable' => $composerAvailable,
             'phpVersion' => $this->composerService->getPhpVersion(),
+            'phpBinary' => $phpBinary->toArray(),
             'protectedPackages' => $this->protectionService->getProtectedPackages(),
         ];
 
-        if ($composerAvailable) {
+        if ($composerAvailable && $phpBinary->isUsable()) {
             $info['binaryInfo'] = $this->composerService->getComposerBinaryInfo();
             $info['diagnostics'] = $this->composerService->getComposerDiagnostics();
         }
@@ -352,11 +356,12 @@ class PackageManagerAjaxController
     }
 
     /**
-     * Clear all search caches (Packagist + local repositories)
+     * Clear all search caches (Packagist + local repositories) and the detected PHP binary
      */
     public function clearCache(ServerRequestInterface $request): ResponseInterface
     {
         $this->packageSearchService->clearCache();
+        $this->phpBinaryProvider->clearCache();
 
         return new JsonResponse([
             'status' => 'ok',
