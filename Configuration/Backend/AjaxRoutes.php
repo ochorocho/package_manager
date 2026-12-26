@@ -77,6 +77,12 @@ return [
         'methods' => ['GET'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_licenses' => [
+        'path' => '/package-manager/licenses',
+        'target' => PackageManagerAjaxController::class . '::getLicenses',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_composer_info' => [
         'path' => '/package-manager/composer-info',
         'target' => PackageManagerAjaxController::class . '::getComposerInfo',

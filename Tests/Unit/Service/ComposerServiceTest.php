@@ -137,6 +137,57 @@ final class ComposerServiceTest extends UnitTestCase
         self::assertSame($expected, $diagnostics['lockFresh']);
     }
 
+    /**
+     * Exit code 1 of the dry run: there are versions to raise, or it failed.
+     */
+    #[Test]
+    #[TestWith([1, "./composer.json would be updated with:\n - require.a/b: ^1.2", true])]
+    #[TestWith([0, 'No requirements to update in ./composer.json.', true])]
+    #[TestWith([1, './composer.json is not readable.', false])]
+    #[TestWith([2, 'The lock file is not up to date', false])]
+    public function versionsToRaiseAreNoFailure(int $exitCode, string $output, bool $expected): void
+    {
+        self::assertSame($expected, $this->createSubject(new CliResult($exitCode === 0, $output, '', $exitCode))->bumpRequirements()->success);
+    }
+
+    #[Test]
+    public function changedFilesAreListedByPackage(): void
+    {
+        $output = <<<'OUT'
+            /project/vendor/a/b:
+                ./Classes/A.php
+                ./Classes/B.php
+            /project/vendor/c/d:
+                M src/C.php
+            /project/vendor/e/f:
+                From 1.0.0 to dev-main
+            OUT;
+
+        self::assertSame(
+            ['a/b' => ['./Classes/A.php', './Classes/B.php'], 'c/d' => ['M src/C.php']],
+            $this->createSubject(new CliResult(false, $output, 'You have changes', 5))->getLocalChanges()
+        );
+    }
+
+    #[Test]
+    public function linkedPackagesAreNotOverwritten(): void
+    {
+        $this->createProject(['source/A.php' => '', 'vendor/a/b/B.php' => '']);
+        $vendor = Environment::getProjectPath() . '/vendor/a';
+        symlink(Environment::getProjectPath() . '/source', $vendor . '/linked');
+        $output = $vendor . "/linked:\n    ./A.php\n" . $vendor . "/b:\n    ./B.php\n";
+
+        self::assertSame(['a/b' => ['./B.php']], $this->createSubject(new CliResult(false, $output, '', 1))->getLocalChanges());
+    }
+
+    #[Test]
+    public function failedStatusIsNotReportedAsUnchanged(): void
+    {
+        self::assertSame([], $this->createSubject(new CliResult(true, '', 'No local changes', 0))->getLocalChanges());
+        self::assertNull($this->createSubject(new CliResult(false, '', 'Broken', 1))->getLocalChanges());
+        self::assertNull($this->createSubject(new CliResult(false, 'Fatal error', '', 255))->getLocalChanges());
+    }
+
     #[Test]
     public function platformPackagesAreListed(): void
     {

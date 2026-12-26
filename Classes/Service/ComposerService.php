@@ -495,6 +495,45 @@ class ComposerService
     }
 
     /**
+     * Raise the required versions in composer.json to the installed ones
+     */
+    public function bumpRequirements(bool $dryRun = true): ComposerResult
+    {
+        $result = $this->executeComposerCommand(['bump'], $dryRun);
+        // Its dry run fails if there is something to change.
+        if ($dryRun && $result->exitCode === 1 && str_contains($result->output . $result->errorOutput, 'would be updated with')) {
+            return new ComposerResult(true, $result->output, $result->errorOutput, 0, true, $result->command);
+        }
+        return $result;
+    }
+
+    /**
+     * Files that were changed in the installed packages, which an update overwrites
+     *
+     * @return array<string, list<string>>|null Package name => changes, null if the check failed
+     */
+    public function getLocalChanges(): ?array
+    {
+        $result = $this->runComposer(['status', '-v', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
+        // Bit mask: 1 = changed files, 2 = unpushed commits, 4 = other version checked out
+        if ($result->exitCode < 0 || $result->exitCode > 7 || ($result->exitCode !== 0 && trim($result->output) === '')) {
+            return null;
+        }
+
+        $changes = [];
+        $package = null;
+        foreach (explode("\n", $result->output) as $line) {
+            if (preg_match('#([^/\\\\]+)[/\\\\]([^/\\\\]+):\s*$#', $line, $match) === 1 && !str_starts_with($line, ' ')) {
+                // Composer only replaces the link of a local package, not its files.
+                $package = is_link(rtrim($line, ": \r")) ? null : $match[1] . '/' . $match[2];
+            } elseif ($package !== null && trim($line) !== '' && preg_match('/^\s+From \S+ .*to \S+/', $line) !== 1) {
+                $changes[$package][] = trim($line);
+            }
+        }
+        return $changes;
+    }
+
+    /**
      * @param list<string> $packages Package names, optionally with a version
      */
     private function areDevelopmentPackages(array $packages): bool

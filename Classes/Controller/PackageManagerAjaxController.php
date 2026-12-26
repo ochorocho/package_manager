@@ -24,6 +24,7 @@ use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\DiagnosisService;
 use Ochorocho\PackageManager\Service\Labels;
+use Ochorocho\PackageManager\Service\LicenseService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
@@ -63,6 +64,7 @@ class PackageManagerAjaxController
         private readonly Labels $labels,
         private readonly DependencyService $dependencyService,
         private readonly DiagnosisService $diagnosisService,
+        private readonly LicenseService $licenseService,
         private readonly Context $context,
     ) {}
 
@@ -310,14 +312,14 @@ class PackageManagerAjaxController
     }
 
     /**
-     * Restore or repair the installation. Only "install" has a dry run, the
-     * others need the confirmation at once.
+     * Restore, repair or maintain the installation. Only "install" and "bump"
+     * have a dry run, the others need the confirmation at once.
      */
     public function maintain(ServerRequestInterface $request): ResponseInterface
     {
         $input = RequestInput::fromBody($request->getParsedBody());
         $kind = $input->getString('kind');
-        if (!in_array($kind, ['install', 'reinstall', 'dump-autoload', 'clear-cache'], true)) {
+        if (!in_array($kind, ['install', 'reinstall', 'dump-autoload', 'clear-cache', 'bump'], true)) {
             return $this->errorResponse($this->labels->get('error.unknownOperation'), 400);
         }
 
@@ -334,7 +336,7 @@ class PackageManagerAjaxController
             }
         }
 
-        $dryRun = $kind === 'install' && $input->getBool('dryRun', true);
+        $dryRun = in_array($kind, ['install', 'bump'], true) && $input->getBool('dryRun', true);
         if (!$dryRun && !$input->getBool('confirmed')) {
             return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
         }
@@ -354,7 +356,18 @@ class PackageManagerAjaxController
     }
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
+     * Return licenses and funding links of all packages
+     */
+    public function getLicenses(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            ...$this->licenseService->getOverview(),
+        ]));
+    }
+
+    /**
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump' $kind
      * @param list<string> $packages
      */
     private function startOperation(string $kind, array $packages, bool $dryRun, OperationOptions $options): JsonResponse
@@ -473,6 +486,8 @@ class PackageManagerAjaxController
             'errorOutput' => $composer->errorOutput,
             'exitCode' => $composer->exitCode,
             'parsed' => $parsed,
+            // Only the packages whose files are replaced
+            'localChanges' => array_intersect_key($result->localChanges ?? [], array_column($parsed['operations'], 'action', 'package')),
             'extensionSetupRan' => $result->ranExtensionSetup(),
             'extensionSetupSuccess' => $result->extensionSetupSucceeded(),
             'extensionSetupOutput' => trim(($result->extensionSetup->output ?? '') . "\n" . ($result->extensionSetup->errorOutput ?? '')),

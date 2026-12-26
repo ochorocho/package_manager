@@ -10,7 +10,7 @@ namespace Ochorocho\PackageManager\Service;
  */
 final class ComposerOutputParser
 {
-    private const ACTIONS = ['installing', 'updating', 'downgrading', 'removing'];
+    private const ACTIONS = ['installing', 'updating', 'downgrading', 'removing', 'bumping'];
 
     public function __construct(
         private readonly Labels $labels,
@@ -62,6 +62,12 @@ final class ComposerOutputParser
             }
             // Listed twice: for the lock file and for the vendor directory.
             $operations[$action . ' ' . $package . ' ' . $version] = $operation;
+        }
+
+        // Result of "composer bump": " - require.vendor/name: ^1.2"
+        preg_match_all('/^ - require(?:-dev)?\.(\S+): (.+)$/m', $output, $matches, PREG_SET_ORDER);
+        foreach ($matches as [$line, $package, $version]) {
+            $operations['bumping ' . $package] = ['action' => 'bumping', 'package' => $package, 'version' => trim($version)];
         }
 
         return array_values($operations);

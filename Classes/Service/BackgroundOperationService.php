@@ -35,7 +35,7 @@ class BackgroundOperationService
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump' $kind
      * @param list<string> $packages Empty to update all packages
      * @throws OperationInProgressException
      */

@@ -39,6 +39,20 @@ final class ComposerOutputParserTest extends UnitTestCase
     }
 
     #[Test]
+    public function raisedVersionsAreOperations(): void
+    {
+        $output = "./composer.json would be updated with:\n - require.a/b: ^1.2\n - require-dev.c/d: ^3.4 || ^4.0\n";
+
+        self::assertSame(
+            [
+                ['action' => 'bumping', 'package' => 'a/b', 'version' => '^1.2'],
+                ['action' => 'bumping', 'package' => 'c/d', 'version' => '^3.4 || ^4.0'],
+            ],
+            (new ComposerOutputParser(new EnglishLabels()))->parse($output, '')['operations']
+        );
+    }
+
+    #[Test]
     public function outputWithoutOperationsMeansNoChanges(): void
     {
         $result = (new ComposerOutputParser(new EnglishLabels()))->parse('', 'Nothing to install, update or remove');

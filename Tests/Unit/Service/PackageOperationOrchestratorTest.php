@@ -8,6 +8,7 @@ use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
@@ -70,6 +71,22 @@ final class PackageOperationOrchestratorTest extends UnitTestCase
         $composerService->expects(self::once())->method('flushCache')->willReturn($this->createResult(true));
 
         $this->createSubject($composerService)->execute('install', [], false);
+    }
+
+    #[Test]
+    #[TestWith(['  - Upgrading a/b (1.0 => 1.1)', true, 1])]
+    #[TestWith(['  - Removing a/b (1.0)', true, 1])]
+    #[TestWith(['  - Installing a/b (1.0)', true, 0])]
+    #[TestWith(['  - Upgrading a/b (1.0 => 1.1)', false, 0])]
+    public function localChangesAreCheckedBeforeFilesAreReplaced(string $output, bool $dryRun, int $expectedChecks): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('updatePackages')->willReturn(new ComposerResult(true, '', $output, 0, $dryRun));
+        $composerService->method('runExtensionSetup')->willReturn($this->createResult(true));
+        $composerService->method('flushCache')->willReturn($this->createResult(true));
+        $composerService->expects(self::exactly($expectedChecks))->method('getLocalChanges')->willReturn([]);
+
+        $this->createSubject($composerService)->execute('update', [], $dryRun);
     }
 
     #[Test]

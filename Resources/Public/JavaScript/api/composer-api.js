@@ -15,6 +15,11 @@ export async function fetchDiagnosis() {
     return response.resolve();
 }
 
+export async function fetchLicenses() {
+    const response = await new AjaxRequest(url('licenses')).get();
+    return response.resolve();
+}
+
 export async function fetchDependencyTree() {
     const response = await new AjaxRequest(url('dependency_tree')).get();
     return response.resolve();

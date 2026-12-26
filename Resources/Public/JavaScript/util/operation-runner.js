@@ -108,7 +108,7 @@ async function waitForResult(operation, displayName) {
  * On success, dispatches `typo3:package-manager:operation-completed` on
  * `document` so any open child component can refetch its data.
  *
- * @param kind         'require' | 'update' | 'remove' | 'install' | 'reinstall' | 'dump-autoload' | 'clear-cache'
+ * @param kind         'require' | 'update' | 'remove' | 'install' | 'reinstall' | 'dump-autoload' | 'clear-cache' | 'bump'
  * @param packages     package names, for 'require' also "name:version".
  *                     Empty for the whole project.
  * @param displayName  what the texts call the packages
