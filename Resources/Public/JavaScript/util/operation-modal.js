@@ -112,7 +112,7 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
             ${warnings.length > 0
                 ? renderCallout('warning', 'actions-exclamation-triangle', labels.get('operation.dryRun.warnings'), renderList(warnings))
                 : nothing}
-            <p class="mb-2">${labels.get('operation.dryRun.command')}: <code class="pm-code-small">${dryRunData.command}</code></p>
+            ${dryRunData.command ? html`<p class="mb-2">${labels.get('operation.dryRun.command')}: <code class="pm-code-small">${dryRunData.command}</code></p>` : nothing}
             <details class="mt-3" ?open=${!dryRunData.success && errors.length === 0}>
                 <summary>${labels.get('operation.dryRun.rawOutput')}</summary>
                 <div class="pm-output-block pm-scroll-250 mt-2" tabindex="0" role="region"

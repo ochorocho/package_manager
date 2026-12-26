@@ -20,7 +20,7 @@ use TYPO3\CMS\Core\Core\Environment;
  */
 class ComposerService
 {
-    private const OPERATION_TIMEOUT = 300; // 5 minutes
+    private const OPERATION_TIMEOUT = 1800; // 30 minutes
     // `composer outdated` queries every package's remote registry. It stays
     // slow even with a warm cache; the frontend calls it via the cached
     // wrapper below instead of on the critical render path.
@@ -395,6 +395,20 @@ class ComposerService
             exitCode: $cliResult->exitCode,
             isDryRun: false,
         );
+    }
+
+    /**
+     * Start a TYPO3 command that keeps running after the current request
+     *
+     * @param list<string> $arguments
+     * @return string|null The reason why it could not be started
+     */
+    public function startTypo3Command(array $arguments, string $logFile): ?string
+    {
+        // The context may be set in the web server only.
+        $environment = ['TYPO3_CONTEXT' => (string)Environment::getContext()] + $this->getEnvironment();
+
+        return $this->cliRunner->start($this->getTypo3Binary(), $arguments, $logFile, $environment);
     }
 
     /**

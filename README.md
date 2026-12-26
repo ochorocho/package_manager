@@ -55,12 +55,15 @@ output. Fix the cause and run the command again.
 
 Only one operation runs at a time, across all users.
 
-### Time limits
+### Background operations
 
-An operation may take up to five minutes. Allow this much time in the web server
-or proxy and in PHP-FPM (`request_terminate_timeout`). If a proxy gives up
-earlier, the browser shows an error while the operation continues on the server.
-If PHP-FPM reaches its limit, it stops the operation.
+Previews and changes run in their own CLI process, so the time limits of PHP and
+the web server don't stop them. You can leave or reload the module, it shows the
+running operation and its result again. Each Composer command may take up to 30
+minutes.
+
+Restarting PHP-FPM or the container may stop a running operation. The module then
+says so. Status and output are kept in `var/package_manager/`.
 
 ## Development
 

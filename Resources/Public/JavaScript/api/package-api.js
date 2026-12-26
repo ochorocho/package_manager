@@ -79,10 +79,18 @@ export async function searchPackages(query, page = 1, extensionsOnly = false) {
 }
 
 /**
- * POST a require/update/remove operation. `kind` matches the route key,
- * `body` is whatever the endpoint expects (package name, dryRun flag…).
+ * Start a require/update/remove operation in the background. `kind` matches
+ * the route key, `body` is whatever the endpoint expects (packages, dryRun…).
  */
-export async function postOperation(kind, body) {
+export async function startOperation(kind, body) {
     const response = await new AjaxRequest(operationUrl(kind)).post(body);
-    return response.resolve();
+    return (await response.resolve()).operation;
+}
+
+/**
+ * The running or last operation, null if there is none.
+ */
+export async function fetchOperation() {
+    const response = await new AjaxRequest(url('operation')).get();
+    return (await response.resolve()).operation;
 }

@@ -77,6 +77,33 @@ final class CliRunnerTest extends UnitTestCase
         self::assertSame('show,--direct', $result->output);
     }
 
+    #[Test]
+    public function startedScriptOutlivesTheProcessThatStartedIt(): void
+    {
+        $marker = $this->createFile('');
+        $log = $this->createFile('');
+        $script = $this->createFile(sprintf(
+            '<?php echo "out"; fwrite(STDERR, "err"); usleep(500000); file_put_contents(%s, $argv[1]);',
+            var_export($marker, true)
+        ));
+
+        self::assertNull($this->createSubject(new PhpBinary(PHP_BINARY, PHP_VERSION))->start($script, ['a b'], $log));
+        // The process object is gone here, which stops a normal process.
+        self::assertSame('', file_get_contents($marker));
+
+        for ($i = 0; $i < 50 && file_get_contents($marker) === ''; $i++) {
+            usleep(100_000);
+        }
+        self::assertSame('a b', file_get_contents($marker));
+        self::assertSame('outerr', file_get_contents($log));
+    }
+
+    #[Test]
+    public function missingBinaryPreventsTheStart(): void
+    {
+        self::assertSame('No PHP', $this->createSubject(PhpBinary::unusable('No PHP'))->start('script.php', [], '/dev/null'));
+    }
+
     /**
      * @return iterable<string, array{string, bool}>
      */

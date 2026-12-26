@@ -21,7 +21,7 @@ import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { clearCaches } from '@ochorocho/package-manager/api/composer-api.js';
 import { EVENTS, TAB_IDS } from '@ochorocho/package-manager/util/constants.js';
-import { isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { isBusy, resumeOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 // Side-effect imports — register the per-tab child custom elements.
 import '@ochorocho/package-manager/component/composer-info.js';
 import '@ochorocho/package-manager/component/dependency-tree.js';
@@ -76,6 +76,7 @@ export class PackageManager extends LitElement {
         super.connectedCallback();
         document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refreshButton?.addEventListener('click', this._onRefresh);
+        resumeOperation();
     }
 
     disconnectedCallback() {

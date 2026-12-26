@@ -26,20 +26,22 @@ class OperationLock
     /**
      * @template T
      * @param callable(): T $operation
+     * @param int $secondsToWait How long to try again if the lock is taken
      * @return T
      * @throws OperationInProgressException
      */
-    public function run(callable $operation): mixed
+    public function run(callable $operation, int $secondsToWait = 0): mixed
     {
         $mode = LockingStrategyInterface::LOCK_CAPABILITY_EXCLUSIVE | LockingStrategyInterface::LOCK_CAPABILITY_NOBLOCK;
         $lock = $this->lockFactory->createLocker(self::IDENTIFIER, $mode);
 
-        try {
-            $acquired = $lock->acquire($mode);
-        } catch (LockAcquireWouldBlockException) {
-            $acquired = false;
-        }
-        if (!$acquired) {
+        $giveUpAt = microtime(true) + $secondsToWait;
+
+        while (!$this->acquire($lock, $mode)) {
+            if (microtime(true) < $giveUpAt) {
+                usleep(100_000);
+                continue;
+            }
             throw new OperationInProgressException(
                 'Another package operation is still running. Please try again when it is finished.',
                 1798318001
@@ -50,6 +52,15 @@ class OperationLock
             return $operation();
         } finally {
             $lock->release();
+        }
+    }
+
+    private function acquire(LockingStrategyInterface $lock, int $mode): bool
+    {
+        try {
+            return $lock->acquire($mode);
+        } catch (LockAcquireWouldBlockException) {
+            return false;
         }
     }
 }

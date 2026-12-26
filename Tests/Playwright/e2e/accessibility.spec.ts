@@ -121,12 +121,18 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
     await page.route(/package-manager\/remove(\?|$)/, (route) => route.fulfill({
         contentType: 'application/json',
         body: JSON.stringify({
-            status: 'error',
-            success: false,
-            command: 'composer remove a/b --dry-run',
-            output: '',
-            errorOutput: 'raw',
-            parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
+            status: 'ok',
+            operation: {
+                id: 'mocked', kind: 'remove', packages: ['a/b'], dryRun: true, isDone: true, isOwn: false,
+                result: {
+                    status: 'error',
+                    success: false,
+                    command: 'composer remove a/b --dry-run',
+                    output: '',
+                    errorOutput: 'raw',
+                    parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
+                },
+            },
         }),
     }));
     await backend.openPackageManager();

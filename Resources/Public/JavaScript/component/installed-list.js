@@ -119,13 +119,7 @@ export class InstalledList extends LitElement {
      */
     async handleUpdate(packages) {
         const options = { patchOnly: this.patchOnly, minimalChanges: this.minimalChanges };
-        let displayName = packages[0];
-        if (packages.length === 0) {
-            displayName = labels.get('operation.allPackages');
-        } else if (packages.length > 1) {
-            displayName = labels.get('operation.packages', [packages.length]);
-        }
-        if (await runOperation('update', packages, { displayName, options })) {
+        if (await runOperation('update', packages, { options })) {
             this.selected = new Set();
         }
     }

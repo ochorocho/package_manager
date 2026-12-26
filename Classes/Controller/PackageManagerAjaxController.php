@@ -6,6 +6,8 @@ namespace Ochorocho\PackageManager\Controller;
 
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Dto\PackageName;
 use Ochorocho\PackageManager\Dto\UpdateOptions;
@@ -15,6 +17,7 @@ use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Search\PackageSearchService;
+use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
@@ -22,20 +25,21 @@ use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
-use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Http\JsonResponse;
 
 /**
  * AJAX controller for Package Manager operations
  *
  * All endpoints return JSON responses. Mutation operations (require, update, remove)
- * follow a two-step workflow:
+ * run in the background: the response names the operation, and getOperation()
+ * returns its result later. They follow a two-step workflow:
  * 1. First call with dryRun=true returns a preview of what would happen
  * 2. Second call with dryRun=false and confirmed=true executes the operation
  */
@@ -50,13 +54,14 @@ class PackageManagerAjaxController
         private readonly PackageProtectionService $protectionService,
         private readonly RepositoryService $repositoryService,
         private readonly PackageSearchService $packageSearchService,
-        private readonly PackageOperationOrchestrator $operationOrchestrator,
+        private readonly BackgroundOperationService $operationService,
         private readonly PhpBinaryProvider $phpBinaryProvider,
         private readonly ComposerBinaryProvider $composerBinaryProvider,
         private readonly ComposerOutputParser $outputParser,
         private readonly OperationLock $operationLock,
         private readonly Labels $labels,
         private readonly DependencyService $dependencyService,
+        private readonly Context $context,
     ) {}
 
     /**
@@ -299,9 +304,52 @@ class PackageManagerAjaxController
 
         $options = new UpdateOptions($input->getBool('patchOnly'), $input->getBool('minimalChanges'));
 
-        return $this->respond(fn(): JsonResponse => $this->operationResponse(
-            $this->operationLock->run(fn(): OperationResult => $this->operationOrchestrator->execute($kind, $packages, $dryRun, $options))
-        ));
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            'operation' => $this->describeOperation(
+                $this->operationService->start($kind, $packages, $dryRun, $options, $this->getUserId())
+            ),
+        ], 202));
+    }
+
+    /**
+     * Return the running or last operation, including its result when it is done
+     */
+    public function getOperation(ServerRequestInterface $request): ResponseInterface
+    {
+        $operation = $this->operationService->getCurrent();
+
+        return new JsonResponse([
+            'status' => 'ok',
+            'operation' => $operation === null ? null : $this->describeOperation($operation),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function describeOperation(Operation $operation): array
+    {
+        $result = $operation->result === null ? null : $this->describeResult($operation->result);
+        if ($result !== null && $operation->state === OperationState::Aborted) {
+            // The first line is the reason, output of the process may follow.
+            $result['parsed']['errors'] = [explode("\n", $result['errorOutput'])[0]];
+        }
+
+        return [
+            'id' => $operation->id,
+            'kind' => $operation->kind,
+            'packages' => $operation->packages,
+            'dryRun' => $operation->dryRun,
+            'isDone' => $operation->state->isDone(),
+            'isOwn' => $operation->userId === $this->getUserId(),
+            'result' => $result,
+        ];
+    }
+
+    private function getUserId(): int
+    {
+        return (int)$this->context->getPropertyFromAspect('backend.user', 'id', 0);
     }
 
     /**
@@ -351,12 +399,15 @@ class PackageManagerAjaxController
         ], $status);
     }
 
-    private function operationResponse(OperationResult $result): JsonResponse
+    /**
+     * @return array<string, mixed>
+     */
+    private function describeResult(OperationResult $result): array
     {
         $composer = $result->composer;
         $parsed = $this->outputParser->parse($composer->output, $composer->errorOutput, $composer->success);
 
-        return new JsonResponse([
+        return [
             'status' => $composer->success ? 'ok' : 'error',
             'success' => $composer->success,
             'operation' => $result->kind,
@@ -372,7 +423,7 @@ class PackageManagerAjaxController
             'extensionSetupOutput' => trim(($result->extensionSetup->output ?? '') . "\n" . ($result->extensionSetup->errorOutput ?? '')),
             'cacheFlushRan' => $result->ranCacheFlush(),
             'cacheFlushSuccess' => $result->cacheFlushSucceeded(),
-        ]);
+        ];
     }
 
     /**
