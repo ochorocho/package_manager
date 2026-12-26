@@ -51,8 +51,11 @@ final readonly class JsonFile
 
         $json = json_encode(
             $data,
-            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION | JSON_THROW_ON_ERROR
+            JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION
         );
+        if ($json === false) {
+            throw new \RuntimeException(sprintf('The change of %s is no valid JSON: %s', basename($this->path), json_last_error_msg()), 1798327201);
+        }
         $this->write($this->indentLike((string)$content, $json) . "\n");
     }
 

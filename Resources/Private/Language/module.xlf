@@ -284,6 +284,9 @@
             <trans-unit id="error.repositoryNotFound"><source>Repository "%s" was not found in composer.json.</source></trans-unit>
             <trans-unit id="error.repositoryType"><source>Unknown repository type. Allowed: %s</source></trans-unit>
             <trans-unit id="error.authIncomplete"><source>Authentication type and host are required.</source></trans-unit>
+            <trans-unit id="error.authType"><source>Unknown authentication type. Allowed: %s</source></trans-unit>
+            <trans-unit id="error.authNotFound"><source>There are no such credentials for "%s" in auth.json.</source></trans-unit>
+            <trans-unit id="error.credentialsIncomplete"><source>Please fill in all fields of the credentials.</source></trans-unit>
             <trans-unit id="modal.addRepo.validation.nameRequired"><source>Repository name is required</source></trans-unit>
 
             <!-- Authentication types and their fields -->

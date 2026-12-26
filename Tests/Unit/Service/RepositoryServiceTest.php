@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
+use Ochorocho\PackageManager\File\JsonFile;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Before;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -116,18 +118,70 @@ final class RepositoryServiceTest extends UnitTestCase
         self::assertStringContainsString('unknown', $result->errorOutput);
     }
 
+    /**
+     * @return array<string, array{string, array<string, mixed>, mixed}>
+     */
+    public static function credentialsOfAllTypes(): array
+    {
+        return [
+            'http-basic' => ['http-basic', ['username' => 'user', 'password' => '--p"w'], ['username' => 'user', 'password' => '--p"w']],
+            'bearer' => ['bearer', ['token' => 'secret'], 'secret'],
+            'github-oauth' => ['github-oauth', ['token' => 'secret'], 'secret'],
+            'gitlab-token' => ['gitlab-token', ['token' => 'secret'], 'secret'],
+            'gitlab-oauth' => ['gitlab-oauth', ['token' => 'secret'], 'secret'],
+            'bitbucket-oauth' => [
+                'bitbucket-oauth',
+                ['consumer-key' => 'key', 'consumer-secret' => 'secret'],
+                ['consumer-key' => 'key', 'consumer-secret' => 'secret'],
+            ],
+            'forgejo-token' => ['forgejo-token', ['username' => 'user', 'token' => 'secret'], ['username' => 'user', 'token' => 'secret']],
+            'custom-headers' => ['custom-headers', ['headers' => [['name' => ' API-TOKEN ', 'value' => 'secret'], ['name' => '', 'value' => '']]], ['API-TOKEN: secret']],
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $credentials
+     */
     #[Test]
-    public function credentialsAreNoOptionsAndNotPartOfTheCommandShown(): void
+    #[DataProvider('credentialsOfAllTypes')]
+    public function credentialsAreStoredAsComposerDoesWithoutRunningIt(string $type, array $credentials, mixed $expected): void
     {
         $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::once())->method('runComposer')
-            ->with(['config', '--no-interaction', '--no-ansi', '--', 'http-basic.example.com', 'user', '--secret'])
-            ->willReturn(new CliResult(true, '', '', 0));
+        $composerService->expects(self::never())->method(self::anything());
+        $subject = new RepositoryService($composerService, new EnglishLabels());
 
-        $result = (new RepositoryService($composerService, new EnglishLabels()))
-            ->setAuth('http-basic', 'example.com', ['username' => 'user', 'password' => '--secret']);
+        self::assertTrue($subject->setAuth($type, 'example.com:8080', $credentials)->success);
+        self::assertSame([$type => ['example.com:8080' => $expected]], JsonFile::inProject('auth.json')->read());
 
-        self::assertStringNotContainsString('secret', $result->command);
+        self::assertTrue($subject->removeAuth($type, 'example.com:8080')->success);
+        self::assertSame([], $subject->listAuth());
+    }
+
+    #[Test]
+    public function otherCredentialsAreKept(): void
+    {
+        file_put_contents($this->projectPath . '/auth.json', '{"bearer": {"a.example.com": "one"}, "http-basic": {}}');
+        $subject = $this->createSubject();
+
+        $subject->setAuth('bearer', 'b.example.com', ['token' => 'two']);
+        $subject->removeAuth('bearer', 'a.example.com');
+
+        self::assertSame(
+            '{"bearer":{"b.example.com":"two"},"http-basic":{}}',
+            json_encode(json_decode((string)file_get_contents($this->projectPath . '/auth.json')))
+        );
+    }
+
+    #[Test]
+    public function incompleteOrUnknownCredentialsAreNotStored(): void
+    {
+        $subject = $this->createSubject();
+
+        self::assertFalse($subject->setAuth('http-basic', 'example.com', ['username' => 'user'])->success);
+        self::assertFalse($subject->setAuth('custom-headers', 'example.com', ['headers' => [['name' => 'A', 'value' => "b\r\nC: d"]]])->success);
+        self::assertFalse($subject->setAuth('unknown', 'example.com', ['token' => 'secret'])->success);
+        self::assertFalse($subject->removeAuth('bearer', 'example.com')->success);
+        self::assertFileDoesNotExist($this->projectPath . '/auth.json');
     }
 
     /**
