@@ -7,22 +7,16 @@ namespace Ochorocho\PackageManager\Service;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Process\Process;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Http\RequestFactory;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
  * Service for executing composer operations
  *
- * Handles binary resolution, process execution, and all composer commands.
  * Safety measures: always --no-interaction, --no-ansi, dry-run by default.
  */
 class ComposerService
 {
-    private const COMPOSER_DOWNLOAD_URL = 'https://getcomposer.org/download/latest-stable/composer.phar';
-    private const COMPOSER_SHA256_URL = 'https://getcomposer.org/download/latest-stable/composer.phar.sha256sum';
     private const OPERATION_TIMEOUT = 300; // 5 minutes
     // `composer outdated` queries every package's remote registry. It stays
     // slow even with a warm cache; the frontend calls it via the cached
@@ -37,74 +31,26 @@ class ComposerService
     public const COMPOSER_OUTDATED_TTL = 900;
     public const CACHE_TAG_OUTDATED = 'composer_outdated';
 
-    private ?string $resolvedBinaryPath = null;
-
     public function __construct(
-        private readonly RequestFactory $requestFactory,
+        private readonly ProcessRunner $processRunner,
+        private readonly ComposerBinaryLocator $composerBinaryLocator,
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
     ) {}
-
-    /**
-     * Resolve the composer binary path
-     *
-     * Resolution order:
-     * 1. composer in PATH
-     * 2. composer.phar in project root
-     * 3. composer.phar in bin-dir
-     * 4. Download composer.phar to bin-dir (with SHA-256 verification)
-     *
-     * @throws ComposerNotFoundException
-     */
-    public function resolveComposerBinary(): string
-    {
-        if ($this->resolvedBinaryPath !== null) {
-            return $this->resolvedBinaryPath;
-        }
-
-        // 1. Check for composer in PATH
-        $composerInPath = $this->findInPath('composer');
-        if ($composerInPath !== null) {
-            $this->resolvedBinaryPath = $composerInPath;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 2. Check for composer.phar in project root
-        $projectRoot = Environment::getProjectPath();
-        $pharInRoot = $projectRoot . '/composer.phar';
-        if (file_exists($pharInRoot) && is_executable($pharInRoot)) {
-            $this->resolvedBinaryPath = $pharInRoot;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 3. Check in bin-dir
-        $binDir = $this->getBinDir();
-        $pharInBin = $binDir . '/composer.phar';
-        if (file_exists($pharInBin)) {
-            $this->resolvedBinaryPath = $pharInBin;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 4. Download composer.phar to bin-dir
-        $this->downloadComposer($pharInBin);
-        $this->resolvedBinaryPath = $pharInBin;
-        return $this->resolvedBinaryPath;
-    }
 
     /**
      * Get composer version string
      */
     public function getComposerVersion(): string
     {
-        $process = $this->createProcess(['--version'], self::INFO_TIMEOUT);
-        $process->run();
+        $process = $this->processRunner->runComposer(['--version'], self::INFO_TIMEOUT);
 
-        if (!$process->isSuccessful()) {
+        if (!$process->success) {
             return 'Unknown';
         }
 
         // Parse version from output like "Composer version 2.7.1 2024-02-09 15:26:28"
-        $output = trim($process->getOutput());
+        $output = trim($process->output);
         if (preg_match('/Composer version ([^\s]+)/', $output, $matches)) {
             return $matches[1];
         }
@@ -126,7 +72,7 @@ class ComposerService
     public function isComposerAvailable(): bool
     {
         try {
-            $this->resolveComposerBinary();
+            $this->composerBinaryLocator->locate();
             return true;
         } catch (ComposerNotFoundException) {
             return false;
@@ -147,7 +93,7 @@ class ComposerService
      */
     public function getComposerBinaryInfo(): array
     {
-        $binaryPath = $this->resolveComposerBinary();
+        $binaryPath = $this->composerBinaryLocator->locate();
 
         return [
             'binaryPath' => $binaryPath,
@@ -182,23 +128,15 @@ class ComposerService
 
         // Check if lock file is up-to-date via composer validate
         if ($diagnostics['lockFile']) {
-            $process = $this->createProcess(
-                ['validate', '--no-interaction', '--no-ansi'],
-                self::INFO_TIMEOUT
-            );
-            $process->run();
-            $diagnostics['lockFresh'] = $process->isSuccessful();
+            $process = $this->processRunner->runComposer(['validate', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
+            $diagnostics['lockFresh'] = $process->success;
         }
 
         // Get platform info
-        $process = $this->createProcess(
-            ['show', '--platform', '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-        $process->run();
+        $process = $this->processRunner->runComposer(['show', '--platform', '--format=json', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
 
-        if ($process->isSuccessful()) {
-            $data = json_decode(trim($process->getOutput()), true);
+        if ($process->success) {
+            $data = json_decode(trim($process->output), true);
             if (is_array($data) && isset($data['installed'])) {
                 foreach ($data['installed'] as $pkg) {
                     $name = $pkg['name'] ?? '';
@@ -220,7 +158,7 @@ class ComposerService
         if ($binaryPath === $projectPath . '/composer.phar') {
             return 'Project root (composer.phar)';
         }
-        if (str_starts_with($binaryPath, $this->getBinDir())) {
+        if (str_starts_with($binaryPath, $this->composerBinaryLocator->getBinDir())) {
             return 'Bin directory (composer.phar)';
         }
         return 'System PATH';
@@ -228,9 +166,8 @@ class ComposerService
 
     private function getFullVersionOutput(): string
     {
-        $process = $this->createProcess(['--version'], self::INFO_TIMEOUT);
-        $process->run();
-        return trim($process->getOutput());
+        $process = $this->processRunner->runComposer(['--version'], self::INFO_TIMEOUT);
+        return trim($process->output);
     }
 
     private function getComposerHome(): string
@@ -313,17 +250,13 @@ class ComposerService
      */
     public function getPackageInfo(string $packageName): array
     {
-        $process = $this->createProcess(
-            ['show', $packageName, '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-        $process->run();
+        $process = $this->processRunner->runComposer(['show', $packageName, '--format=json', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
 
-        if (!$process->isSuccessful()) {
+        if (!$process->success) {
             return [];
         }
 
-        $output = trim($process->getOutput());
+        $output = trim($process->output);
         $data = json_decode($output, true);
 
         return is_array($data) ? $data : [];
@@ -376,17 +309,13 @@ class ComposerService
      */
     public function getOutdatedPackages(): array
     {
-        $process = $this->createProcess(
-            ['outdated', '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-        $process->run();
+        $process = $this->processRunner->runComposer(['outdated', '--format=json', '--no-interaction', '--no-ansi'], self::INFO_TIMEOUT);
 
-        if (!$process->isSuccessful()) {
+        if (!$process->success) {
             return [];
         }
 
-        $output = trim($process->getOutput());
+        $output = trim($process->output);
         $data = json_decode($output, true);
 
         if (!is_array($data) || !isset($data['installed'])) {
@@ -424,14 +353,13 @@ class ComposerService
             $args[] = '--direct';
         }
 
-        $process = $this->createProcess($args, self::INFO_TIMEOUT);
-        $process->run();
+        $process = $this->processRunner->runComposer($args, self::INFO_TIMEOUT);
 
-        if (!$process->isSuccessful()) {
+        if (!$process->success) {
             return [];
         }
 
-        $output = trim($process->getOutput());
+        $output = trim($process->output);
         $data = json_decode($output, true);
 
         return is_array($data) ? $data : [];
@@ -444,21 +372,13 @@ class ComposerService
      */
     public function runExtensionSetup(): ComposerResult
     {
-        $typo3Binary = $this->getTypo3Binary();
-
-        $process = new Process(
-            [$typo3Binary, 'extension:setup'],
-            Environment::getProjectPath(),
-            $this->getEnvironment()
-        );
-        $process->setTimeout(self::OPERATION_TIMEOUT);
-        $process->run();
+        $process = $this->processRunner->runTypo3(['extension:setup'], self::OPERATION_TIMEOUT);
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $process->success,
+            output: $process->output,
+            errorOutput: $process->errorOutput,
+            exitCode: $process->exitCode,
             isDryRun: false,
         );
     }
@@ -468,32 +388,15 @@ class ComposerService
      */
     public function flushCache(): ComposerResult
     {
-        $typo3Binary = $this->getTypo3Binary();
-
-        $process = new Process(
-            [$typo3Binary, 'cache:flush'],
-            Environment::getProjectPath(),
-            $this->getEnvironment()
-        );
-        $process->setTimeout(self::INFO_TIMEOUT);
-        $process->run();
+        $process = $this->processRunner->runTypo3(['cache:flush'], self::INFO_TIMEOUT);
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $process->success,
+            output: $process->output,
+            errorOutput: $process->errorOutput,
+            exitCode: $process->exitCode,
             isDryRun: false,
         );
-    }
-
-    /**
-     * Get the path to the TYPO3 CLI binary
-     */
-    private function getTypo3Binary(): string
-    {
-        $binDir = $this->getBinDir();
-        return $binDir . '/typo3';
     }
 
     /**
@@ -533,8 +436,7 @@ class ComposerService
 
     /**
      * Execute a composer mutation command (require/update/remove) with the
-     * standard non-interactive flags. Centralizes the symfony/process boilerplate
-     * and the display-command formatting so the public API methods stay tiny.
+     * standard non-interactive flags.
      *
      * @param list<string> $args Composer subcommand + positional arguments
      */
@@ -546,14 +448,13 @@ class ComposerService
             $args[] = '--dry-run';
         }
 
-        $process = $this->createProcess($args, self::OPERATION_TIMEOUT);
-        $process->run();
+        $process = $this->processRunner->runComposer($args, self::OPERATION_TIMEOUT);
 
         return new ComposerResult(
-            success: $process->isSuccessful(),
-            output: $process->getOutput(),
-            errorOutput: $process->getErrorOutput(),
-            exitCode: $process->getExitCode() ?? 1,
+            success: $process->success,
+            output: $process->output,
+            errorOutput: $process->errorOutput,
+            exitCode: $process->exitCode,
             isDryRun: $dryRun,
             command: $this->buildDisplayCommand($args),
         );
@@ -698,154 +599,5 @@ class ComposerService
         }
 
         return $result;
-    }
-
-    /**
-     * Create a configured Process instance
-     *
-     * @param list<string> $arguments Composer arguments (without the binary)
-     */
-    private function createProcess(array $arguments, int $timeout): Process
-    {
-        $binary = $this->resolveComposerBinary();
-        $command = array_merge([$binary], $arguments);
-
-        $process = new Process(
-            $command,
-            Environment::getProjectPath(),
-            $this->getEnvironment()
-        );
-        $process->setTimeout($timeout);
-
-        return $process;
-    }
-
-    /**
-     * Get environment variables for composer process
-     *
-     * @return array<string, string>
-     */
-    private function getEnvironment(): array
-    {
-        $env = [];
-
-        // Set COMPOSER_HOME if not already set
-        $composerHome = getenv('COMPOSER_HOME');
-        if ($composerHome === false) {
-            $env['COMPOSER_HOME'] = Environment::getVarPath() . '/composer';
-        }
-
-        // Disable ANSI colors
-        $env['NO_COLOR'] = '1';
-
-        return $env;
-    }
-
-    /**
-     * Find an executable in PATH
-     */
-    private function findInPath(string $name): ?string
-    {
-        $process = new Process(['which', $name]);
-        $process->run();
-
-        if ($process->isSuccessful()) {
-            $path = trim($process->getOutput());
-            if (!empty($path) && is_executable($path)) {
-                return $path;
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * Get the composer bin-dir
-     */
-    private function getBinDir(): string
-    {
-        $projectPath = Environment::getProjectPath();
-        $composerJson = $projectPath . '/composer.json';
-
-        if (file_exists($composerJson)) {
-            $content = file_get_contents($composerJson);
-            if ($content !== false) {
-                $data = json_decode($content, true);
-                if (is_array($data) && isset($data['config']['bin-dir'])) {
-                    return $projectPath . '/' . $data['config']['bin-dir'];
-                }
-            }
-        }
-
-        // Default bin-dir
-        return $projectPath . '/vendor/bin';
-    }
-
-    /**
-     * Download composer.phar with SHA-256 verification
-     *
-     * @throws ComposerNotFoundException
-     */
-    private function downloadComposer(string $targetPath): void
-    {
-        $targetDir = dirname($targetPath);
-        if (!is_dir($targetDir)) {
-            GeneralUtility::mkdir_deep($targetDir);
-        }
-
-        try {
-            // Download composer.phar
-            $response = $this->requestFactory->request(self::COMPOSER_DOWNLOAD_URL, 'GET', [
-                'timeout' => 60,
-            ]);
-
-            if ($response->getStatusCode() !== 200) {
-                throw new ComposerNotFoundException(
-                    'Failed to download composer.phar: HTTP ' . $response->getStatusCode(),
-                    1700000001
-                );
-            }
-
-            $pharContent = $response->getBody()->getContents();
-
-            // Download and verify SHA-256
-            $sha256Response = $this->requestFactory->request(self::COMPOSER_SHA256_URL, 'GET', [
-                'timeout' => 30,
-            ]);
-
-            if ($sha256Response->getStatusCode() === 200) {
-                $sha256Content = trim($sha256Response->getBody()->getContents());
-                // Format is "sha256hash  filename" - extract just the hash
-                $expectedHash = explode(' ', $sha256Content)[0];
-                $actualHash = hash('sha256', $pharContent);
-
-                if ($expectedHash !== $actualHash) {
-                    throw new ComposerNotFoundException(
-                        'SHA-256 verification failed for downloaded composer.phar',
-                        1700000002
-                    );
-                }
-            }
-
-            // Write the file
-            if (file_put_contents($targetPath, $pharContent) === false) {
-                throw new ComposerNotFoundException(
-                    'Failed to write composer.phar to ' . $targetPath,
-                    1700000003
-                );
-            }
-
-            // Make executable
-            chmod($targetPath, 0755);
-        } catch (\Throwable $e) {
-            if ($e instanceof ComposerNotFoundException) {
-                throw $e;
-            }
-            throw new ComposerNotFoundException(
-                'Failed to download composer: ' . $e->getMessage(),
-                1700000004,
-                $e
-            );
-        }
     }
 }

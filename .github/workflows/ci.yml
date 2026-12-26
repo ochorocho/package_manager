@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   php-qa:
-    name: PHPStan + PHP-CS-Fixer
+    name: PHPStan + PHP-CS-Fixer + PHPUnit
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -36,6 +36,9 @@ jobs:
 
       - name: PHP-CS-Fixer (dry-run + diff)
         run: ddev exec composer ci:php:cs
+
+      - name: PHPUnit
+        run: ddev exec composer ci:php:unit
 
   playwright:
     name: Playwright E2E

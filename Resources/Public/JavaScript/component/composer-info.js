@@ -135,6 +135,19 @@ export class ComposerInfoPanel extends LitElement {
                             ` : nothing}
                             <dt class="col-sm-5">${labels.get('composerInfo.binary.phpVersion')}</dt>
                             <dd class="col-sm-7"><code>${info.phpVersion}</code></dd>
+                            <dt class="col-sm-5">${labels.get('composerInfo.binary.phpCli')}</dt>
+                            <dd class="col-sm-7">
+                                ${info.phpBinary ? html`
+                                    <code>${info.phpBinary.version}</code>
+                                    ${info.phpBinary.isCgi ? html`<span class="badge badge-warning">CGI</span>` : nothing}
+                                    ${info.phpBinary.isConfigured ? html`
+                                        <span class="badge badge-info">${labels.get('composerInfo.binary.phpCli.configured')}</span>
+                                    ` : nothing}
+                                    <br><code class="text-break pm-code-small">${info.phpBinary.path}</code>
+                                ` : html`
+                                    <span class="badge badge-danger">${labels.get('composerInfo.binary.status.notFound')}</span>
+                                `}
+                            </dd>
                             ${binary.projectPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.projectPath')}</dt>
                                 <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.projectPath}</code></dd>

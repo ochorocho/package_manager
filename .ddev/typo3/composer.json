@@ -30,6 +30,11 @@
         "typo3/coding-standards": "^0.8",
         "typo3/testing-framework": "^9.0"
     },
+    "autoload-dev": {
+        "psr-4": {
+            "Ochorocho\\PackageManager\\Tests\\": "../Tests/"
+        }
+    },
     "repositories": [
         {
             "type": "path",
@@ -54,6 +59,7 @@
     },
     "scripts": {
         "ci:php:stan": "phpstan analyse --no-progress",
+        "ci:php:unit": "phpunit -c phpunit.xml",
         "ci:php:cs": "php-cs-fixer fix --dry-run --diff",
         "fix:php:cs": "php-cs-fixer fix"
     }

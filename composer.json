@@ -11,6 +11,8 @@
     ],
     "require": {
         "php": "^8.2",
+        "ochorocho/php-cli-detector": "^0.1",
+        "symfony/process": "^7.4",
         "typo3/cms-core": "^14.0",
         "typo3/cms-backend": "^14.0",
         "typo3/cms-fluid": "^14.0"
@@ -19,6 +21,7 @@
         "friendsofphp/php-cs-fixer": "^3.64",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^11.0",
         "typo3/coding-standards": "^0.8",
         "typo3/testing-framework": "^9.0"
     },
@@ -39,6 +42,7 @@
     },
     "scripts": {
         "ci:php:stan": "phpstan analyse --no-progress",
+        "ci:php:unit": "phpunit -c phpunit.xml",
         "ci:php:cs": "php-cs-fixer fix --dry-run --diff",
         "fix:php:cs": "php-cs-fixer fix"
     }

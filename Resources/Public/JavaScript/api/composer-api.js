@@ -10,6 +10,11 @@ export async function fetchComposerInfo() {
     return response.resolve();
 }
 
+export async function fetchPhpBinary() {
+    const response = await new AjaxRequest(url('php_binary')).get();
+    return response.resolve();
+}
+
 export async function fetchDependencyTree() {
     const response = await new AjaxRequest(url('dependency_tree')).get();
     return response.resolve();

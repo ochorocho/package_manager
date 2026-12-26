@@ -9,6 +9,9 @@
             <trans-unit id="tab.composer"><source>Composer Info</source></trans-unit>
             <trans-unit id="tab.dependencies"><source>Dependency Tree</source></trans-unit>
             <trans-unit id="tab.repositories"><source>Repositories</source></trans-unit>
+            <trans-unit id="php.error.title"><source>Packages can't be managed without a PHP binary</source></trans-unit>
+            <trans-unit id="php.mismatch.title"><source>Composer uses another PHP version than the backend</source></trans-unit>
+            <trans-unit id="php.mismatch.body"><source>The PHP binary "%s" from the extension settings is version %s, but the backend runs with %s. Composer may install packages that don't work with the backend.</source></trans-unit>
             <trans-unit id="shell.refresh"><source>Refresh</source></trans-unit>
             <trans-unit id="shell.refresh.title"><source>Refresh packages</source></trans-unit>
             <trans-unit id="shell.refresh.success"><source>Packages refreshed</source></trans-unit>
@@ -78,6 +81,8 @@
             <trans-unit id="composerInfo.binary.foundVia"><source>Found via</source></trans-unit>
             <trans-unit id="composerInfo.binary.composerHome"><source>COMPOSER_HOME</source></trans-unit>
             <trans-unit id="composerInfo.binary.phpVersion"><source>PHP Version</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCli"><source>PHP for Composer</source></trans-unit>
+            <trans-unit id="composerInfo.binary.phpCli.configured"><source>From the settings</source></trans-unit>
             <trans-unit id="composerInfo.binary.projectPath"><source>Project Path</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.title"><source>Diagnostics</source></trans-unit>
             <trans-unit id="composerInfo.diagnostics.composerJson"><source>composer.json</source></trans-unit>

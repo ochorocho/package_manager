@@ -41,6 +41,12 @@ return [
         'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_php_binary' => [
+        'path' => '/package-manager/php-binary',
+        'target' => PackageManagerAjaxController::class . '::getPhpBinary',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_composer_info' => [
         'path' => '/package-manager/composer-info',
         'target' => PackageManagerAjaxController::class . '::getComposerInfo',

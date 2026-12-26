@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Controller;
 
+use Ochorocho\PackageManager\Exception\PhpBinaryException;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\ComposerService;
@@ -11,6 +12,7 @@ use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Ochorocho\PackageManager\Service\PackagistService;
+use Ochorocho\PackageManager\Service\PhpBinaryService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -37,6 +39,7 @@ class PackageManagerAjaxController
         private readonly RepositoryService $repositoryService,
         private readonly PackageSearchService $packageSearchService,
         private readonly PackageOperationOrchestrator $operationOrchestrator,
+        private readonly PhpBinaryService $phpBinaryService,
     ) {}
 
     /**
@@ -328,6 +331,41 @@ class PackageManagerAjaxController
     }
 
     /**
+     * Get the PHP binary that runs Composer and the TYPO3 CLI
+     *
+     * The module loads this first, to warn before an operation is started.
+     */
+    public function getPhpBinary(ServerRequestInterface $request): ResponseInterface
+    {
+        $binary = null;
+        $error = null;
+        try {
+            $binary = $this->phpBinaryService->getBinary()->toArray();
+        } catch (PhpBinaryException $e) {
+            $error = $e->getMessage();
+        }
+
+        return new JsonResponse([
+            'status' => 'ok',
+            'webVersion' => PHP_VERSION,
+            'binary' => $binary,
+            'error' => $error,
+        ]);
+    }
+
+    /**
+     * @return array<string, bool|string>|null
+     */
+    private function getPhpBinaryInfo(): ?array
+    {
+        try {
+            return $this->phpBinaryService->getBinary()->toArray();
+        } catch (PhpBinaryException) {
+            return null;
+        }
+    }
+
+    /**
      * Get composer and system information
      */
     public function getComposerInfo(ServerRequestInterface $request): ResponseInterface
@@ -337,6 +375,7 @@ class PackageManagerAjaxController
         $info = [
             'composerAvailable' => $composerAvailable,
             'phpVersion' => $this->composerService->getPhpVersion(),
+            'phpBinary' => $this->getPhpBinaryInfo(),
             'protectedPackages' => $this->protectionService->getProtectedPackages(),
         ];
 
@@ -357,6 +396,7 @@ class PackageManagerAjaxController
     public function clearCache(ServerRequestInterface $request): ResponseInterface
     {
         $this->packageSearchService->clearCache();
+        $this->phpBinaryService->clearCache();
 
         return new JsonResponse([
             'status' => 'ok',

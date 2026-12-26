@@ -11,12 +11,12 @@
  * The TYPO3 project - inspiring people to share!
  */
 
-import { html, LitElement } from 'lit';
+import { html, LitElement, nothing } from 'lit';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
-import { clearCaches } from '@typo3/package-manager/api/composer-api.js';
+import { clearCaches, fetchPhpBinary } from '@typo3/package-manager/api/composer-api.js';
 import { EVENTS, TAB_IDS } from '@typo3/package-manager/util/constants.js';
 import { isBusy } from '@typo3/package-manager/util/operation-runner.js';
 // Side-effect imports — register the per-tab child custom elements.
@@ -38,11 +38,26 @@ import '@typo3/package-manager/component/search-panel.js';
 export class PackageManager extends LitElement {
     static properties = {
         activeTab: { type: String, state: true },
+        php: { type: Object, state: true },
     };
 
     constructor() {
         super();
         this.activeTab = TAB_IDS.INSTALLED;
+        this.php = null;
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        this.loadPhpBinary();
+    }
+
+    async loadPhpBinary() {
+        try {
+            this.php = await fetchPhpBinary();
+        } catch (error) {
+            console.error('Failed to load the PHP binary:', error);
+        }
     }
 
     createRenderRoot() {
@@ -53,6 +68,7 @@ export class PackageManager extends LitElement {
     async handleRefresh() {
         try {
             await clearCaches();
+            this.loadPhpBinary();
             // Tell every child component to re-fetch.
             document.dispatchEvent(new CustomEvent(EVENTS.OPERATION_COMPLETED, {
                 detail: { success: true, kind: 'refresh' },
@@ -67,6 +83,7 @@ export class PackageManager extends LitElement {
         return html`
             <div class="package-manager">
                 ${this.renderHeader()}
+                ${this.renderPhpCallout()}
                 ${this.renderContent()}
             </div>
         `;
@@ -90,6 +107,37 @@ export class PackageManager extends LitElement {
                             ${labels.get('shell.refresh')}
                         </button>
                     </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderPhpCallout() {
+        const binary = this.php?.binary;
+        if (this.php?.error) {
+            return this.renderCallout('danger', labels.get('php.error.title'), this.php.error);
+        }
+        if (binary && !binary.matchesWebVersion) {
+            return this.renderCallout(
+                'warning',
+                labels.get('php.mismatch.title'),
+                labels.get('php.mismatch.body', [binary.path, binary.version, this.php.webVersion]),
+            );
+        }
+        return nothing;
+    }
+
+    renderCallout(severity, title, body) {
+        return html`
+            <div class="callout callout-${severity}" role="alert">
+                <div class="callout-icon">
+                    <span class="icon-emphasized">
+                        <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
+                    </span>
+                </div>
+                <div class="callout-content">
+                    <div class="callout-title">${title}</div>
+                    <div class="callout-body">${body}</div>
                 </div>
             </div>
         `;
