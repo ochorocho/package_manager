@@ -6,7 +6,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
-use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\LicenseService;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -52,10 +52,10 @@ final class LicenseServiceTest extends UnitTestCase
 
     private function createSubject(CliResult $licenses, CliResult $funding): LicenseService
     {
-        $composerService = self::createStub(ComposerService::class);
-        $composerService->method('runComposer')->willReturnCallback(
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('run')->willReturnCallback(
             static fn(array $arguments): CliResult => $arguments[0] === 'licenses' ? $licenses : $funding
         );
-        return new LicenseService($composerService);
+        return new LicenseService($composer);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
@@ -22,6 +23,7 @@ use TYPO3\CMS\Core\Core\Environment;
 class PackageSearchService
 {
     private const EXTENSION_TYPE = 'typo3-cms-extension';
+    private const PACKAGIST_LABEL = 'Packagist.org';
 
     public function __construct(
         private readonly PackagistService $packagistService,
@@ -38,51 +40,50 @@ class PackageSearchService
      * @return array{
      *   localResults: list<PackageInfo>,
      *   packagistResults: array{packages: list<PackageInfo>, total: int, page: int, perPage: int, totalPages: int},
-     *   sources: list<array{identifier: string, label: string, type: string, count: int}>
+     *   sources: list<array{identifier: string, label: string, type: string, count: int}>,
+     *   failures: list<array{label: string, httpStatus: int|null}>
      * }
      */
     public function search(string $query, int $page = 1, bool $extensionsOnly = false): array
     {
-        // Build providers from configured repositories
-        $providers = $this->createProviders();
-
-        // Search all non-Packagist providers
         $localResults = [];
         $sources = [];
-        foreach ($providers as $provider) {
+        $failures = [];
+        foreach ($this->createProviders() as $provider) {
             try {
                 $results = $provider->search($query);
-                if ($extensionsOnly) {
-                    // Some repositories don't provide the type, keep those packages.
-                    $results = array_values(array_filter(
-                        $results,
-                        static fn(PackageInfo $package): bool => in_array($package->type, ['', self::EXTENSION_TYPE], true)
-                    ));
-                }
-                if ($results !== []) {
-                    array_push($localResults, ...$results);
-                    $sources[] = [
-                        'identifier' => $provider->getIdentifier(),
-                        'label' => $provider->getLabel(),
-                        'type' => 'local',
-                        'count' => count($results),
-                    ];
-                }
-            } catch (\Throwable $e) {
-                $this->logger->warning('Search provider failed', [
-                    'provider' => $provider->getIdentifier(),
-                    'exception' => $e->getMessage(),
-                ]);
+            } catch (SearchFailedException $e) {
+                $failures[] = $this->reportFailure($provider->getLabel(), $e);
+                continue;
+            }
+            if ($extensionsOnly) {
+                // Some repositories don't provide the type, keep those packages.
+                $results = array_values(array_filter(
+                    $results,
+                    static fn(PackageInfo $package): bool => in_array($package->type, ['', self::EXTENSION_TYPE], true)
+                ));
+            }
+            if ($results !== []) {
+                array_push($localResults, ...$results);
+                $sources[] = [
+                    'identifier' => $provider->getIdentifier(),
+                    'label' => $provider->getLabel(),
+                    'type' => 'local',
+                    'count' => count($results),
+                ];
             }
         }
 
-        // Search Packagist (paginated)
-        $packagistResults = $this->packagistService->search($query, $page, $extensionsOnly ? self::EXTENSION_TYPE : '');
-
+        try {
+            $packagistResults = $this->packagistService->search($query, $page, $extensionsOnly ? self::EXTENSION_TYPE : '');
+        } catch (SearchFailedException $e) {
+            $failures[] = $this->reportFailure(self::PACKAGIST_LABEL, $e);
+            $packagistResults = ['packages' => [], 'total' => 0, 'page' => $page, 'perPage' => PackagistService::PER_PAGE, 'totalPages' => 0];
+        }
         if ($packagistResults['total'] > 0) {
             $sources[] = [
                 'identifier' => 'packagist',
-                'label' => 'Packagist.org',
+                'label' => self::PACKAGIST_LABEL,
                 'type' => 'packagist',
                 'count' => $packagistResults['total'],
             ];
@@ -92,7 +93,20 @@ class PackageSearchService
             'localResults' => $localResults,
             'packagistResults' => $packagistResults,
             'sources' => $sources,
+            'failures' => $failures,
         ];
+    }
+
+    /**
+     * The message is only logged, as it may contain internal addresses
+     *
+     * @return array{label: string, httpStatus: int|null}
+     */
+    private function reportFailure(string $label, SearchFailedException $exception): array
+    {
+        $this->logger->warning('{source} could not be searched', ['source' => $label, 'exception' => $exception]);
+
+        return ['label' => $label, 'httpStatus' => $exception->httpStatus];
     }
 
     /**

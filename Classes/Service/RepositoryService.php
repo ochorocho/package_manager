@@ -20,7 +20,7 @@ class RepositoryService
     private const COMMAND_TIMEOUT = 30;
 
     public function __construct(
-        private readonly ComposerService $composerService,
+        private readonly ComposerRunner $composer,
         private readonly Labels $labels,
     ) {}
 
@@ -75,7 +75,7 @@ class RepositoryService
      */
     public function addRepository(string $name, string $type, string $url): ComposerResult
     {
-        $cliResult = $this->composerService->runComposer(
+        $cliResult = $this->composer->run(
             ['config', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name, $type, $url],
             self::COMMAND_TIMEOUT
         );
@@ -96,7 +96,7 @@ class RepositoryService
         if (!in_array($name, array_column($before, 'name'), true)) {
             return ComposerResult::failure($this->labels->get('error.repositoryNotFound', $name));
         }
-        $cliResult = $this->composerService->runComposer(
+        $cliResult = $this->composer->run(
             ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
             self::COMMAND_TIMEOUT
         );

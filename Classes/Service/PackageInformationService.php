@@ -1,0 +1,257 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Ochorocho\PackageManager\Service;
+
+use Ochorocho\PackageManager\Dto\WebLink;
+use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\File\JsonFile;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
+use TYPO3\CMS\Core\Core\Environment;
+
+/**
+ * Reads the installed packages, their updates and problems
+ */
+class PackageInformationService
+{
+    /**
+     * "composer outdated" asks all repositories, so its result is cached. Every
+     * operation flushes the tag, the lifetime covers changes outside of TYPO3.
+     */
+    public const CACHE_TAG_OUTDATED = 'composer_outdated';
+    private const LIFETIME = 900; // 15 minutes
+    private const TYPO3_PACKAGE_TYPES = ['typo3-cms-extension', 'typo3-cms-framework'];
+
+    public function __construct(
+        #[Autowire(service: 'cache.package_manager')]
+        private readonly FrontendInterface $cache,
+        private readonly ComposerRunner $composer,
+    ) {}
+
+    /**
+     * Get list of installed packages
+     *
+     * Reads from vendor/composer/installed.json which includes package types.
+     * The `composer show --format=json` command doesn't include the type field.
+     *
+     * @return array<string, array<string, mixed>> Package name => package info
+     */
+    public function getInstalledPackages(): array
+    {
+        $data = JsonFile::inProject('vendor/composer/installed.json')->read();
+
+        // installed.json can have packages at root level or under 'packages' key
+        $packageList = $data['packages'] ?? $data;
+        if (!is_array($packageList)) {
+            return [];
+        }
+
+        $packages = [];
+        foreach ($packageList as $package) {
+            if (!isset($package['name'])) {
+                continue;
+            }
+            $packages[$package['name']] = [
+                'name' => $package['name'],
+                'version' => $package['version'] ?? '',
+                'description' => $package['description'] ?? '',
+                'type' => $package['type'] ?? '',
+                'isFromPackagist' => str_starts_with((string)($package['notification-url'] ?? ''), 'https://packagist.org/'),
+            ];
+        }
+
+        return $packages;
+    }
+
+    /**
+     * Get all installed TYPO3 packages (extensions + framework modules).
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public function getInstalledTypo3Packages(): array
+    {
+        $allPackages = $this->getInstalledPackages();
+        return array_filter(
+            $allPackages,
+            static fn(array $pkg): bool => in_array($pkg['type'] ?? '', self::TYPO3_PACKAGE_TYPES, true)
+        );
+    }
+
+    /**
+     * Get detailed info about an installed package
+     *
+     * @return array<string, mixed>
+     * @throws ComposerCommandFailedException
+     */
+    public function getPackageInfo(string $packageName): array
+    {
+        $info = $this->composer->runJson(['show', $packageName]);
+        $info['homepage'] = WebLink::sanitize($info['homepage'] ?? null);
+        $info['support'] = array_map(WebLink::sanitize(...), (array)($info['support'] ?? []));
+
+        return $info;
+    }
+
+    /**
+     * Details and all versions of a package, also if it is not installed.
+     * Composer asks the repositories in their order and stops at the first with the package.
+     *
+     * @return array<mixed>
+     * @throws ComposerCommandFailedException
+     */
+    public function getAvailablePackage(string $packageName): array
+    {
+        return $this->getCached(
+            'available_' . md5($packageName),
+            false,
+            fn(): array => $this->composer->runJson(['show', '--all', $packageName])
+        );
+    }
+
+    /**
+     * Get the `composer outdated` result, served from the cache frontend
+     * when possible.
+     *
+     * Keyed on a fingerprint of composer.lock so any install/update/remove
+     * naturally invalidates — and tagged so the orchestrator can flush
+     * after an explicit mutation.
+     *
+     * @throws ComposerCommandFailedException
+     * @return array<string, array{current: string, latest: string, latestStatus: string}>
+     */
+    public function getOutdatedPackagesCached(bool $force = false): array
+    {
+        /** @var array<string, array{current: string, latest: string, latestStatus: string}> $outdated */
+        $outdated = $this->getCached('outdated', $force, $this->getOutdatedPackages(...));
+        return $outdated;
+    }
+
+    /**
+     * Get all outdated packages (uncached — use `getOutdatedPackagesCached()`
+     * from request handlers unless you specifically want to bypass the
+     * cache frontend).
+     *
+     * @throws ComposerCommandFailedException
+     * @return array<string, array{current: string, latest: string, latestStatus: string}>
+     */
+    public function getOutdatedPackages(): array
+    {
+        $data = $this->composer->runJson(['outdated']);
+
+        $outdated = [];
+        foreach ($data['installed'] ?? [] as $package) {
+            $name = $package['name'] ?? '';
+            if ($name === '') {
+                continue;
+            }
+            // "[none matched]": there is no other version, e.g. for a path repository.
+            if (($package['latest'] ?? '') === '[none matched]') {
+                continue;
+            }
+            $outdated[$name] = [
+                'current' => $package['version'] ?? '',
+                'latest' => $package['latest'] ?? '',
+                'latestStatus' => $package['latest-status'] ?? '',
+            ];
+        }
+
+        return $outdated;
+    }
+
+    /**
+     * Known security problems and abandoned packages, cached like the updates.
+     *
+     * @throws ComposerCommandFailedException
+     * @return array{advisories: list<array<string, string>>, abandoned: array<string, string>}
+     */
+    public function getAuditCached(bool $force = false): array
+    {
+        /** @var array{advisories: list<array<string, string>>, abandoned: array<string, string>} $audit */
+        $audit = $this->getCached('audit', $force, $this->getAudit(...));
+        return $audit;
+    }
+
+    /**
+     * @throws ComposerCommandFailedException
+     * @return array{advisories: list<array<string, string>>, abandoned: array<string, string>}
+     */
+    public function getAudit(): array
+    {
+        $cliResult = $this->composer->run(['audit', '--format=json', '--no-interaction', '--no-ansi']);
+        // The exit code is not 0 if there are findings, so only the JSON tells whether it worked.
+        $data = json_decode($cliResult->output, true);
+        if (!is_array($data) || !is_array($data['advisories'] ?? null)) {
+            throw new ComposerCommandFailedException(
+                sprintf('"composer audit" failed: %s', trim($cliResult->errorOutput)),
+                1798318008
+            );
+        }
+
+        $advisories = [];
+        foreach ($data['advisories'] as $package => $packageAdvisories) {
+            foreach ($packageAdvisories as $advisory) {
+                $advisories[] = [
+                    'package' => (string)$package,
+                    'title' => (string)($advisory['title'] ?? ''),
+                    'cve' => (string)($advisory['cve'] ?? ''),
+                    'severity' => (string)($advisory['severity'] ?? ''),
+                    'affectedVersions' => (string)($advisory['affectedVersions'] ?? ''),
+                    'link' => WebLink::sanitize($advisory['link'] ?? null),
+                ];
+            }
+        }
+
+        return [
+            'advisories' => $advisories,
+            // Package => suggested replacement, if any
+            'abandoned' => array_map(static fn(mixed $replacement): string => (string)$replacement, $data['abandoned'] ?? []),
+        ];
+    }
+
+    /**
+     * Get dependency tree for all installed packages
+     *
+     * Uses `composer show -t --format=json` to get hierarchical dependency data.
+     *
+     * @param bool $directOnly When true, show only direct dependencies
+     * @return array<string, mixed> Dependency tree structure
+     * @throws ComposerCommandFailedException
+     */
+    public function getDependencyTree(bool $directOnly = false): array
+    {
+        return $this->composer->runJson($directOnly ? ['show', '-t', '--direct'] : ['show', '-t']);
+    }
+
+    /**
+     * @param callable(): array<mixed> $load
+     * @return array<mixed>
+     */
+    private function getCached(string $prefix, bool $force, callable $load): array
+    {
+        $identifier = $this->buildLockCacheIdentifier($prefix);
+        if (!$force) {
+            $cached = $this->cache->get($identifier);
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+        $fresh = $load();
+        $this->cache->set($identifier, $fresh, [self::CACHE_TAG_OUTDATED], self::LIFETIME);
+        return $fresh;
+    }
+
+    private function buildLockCacheIdentifier(string $prefix): string
+    {
+        $lockPath = Environment::getProjectPath() . '/composer.lock';
+        if (file_exists($lockPath)) {
+            $mtime = filemtime($lockPath);
+            $size = filesize($lockPath);
+            $fingerprint = sprintf('%d-%d', $mtime === false ? 0 : $mtime, $size === false ? 0 : $size);
+        } else {
+            $fingerprint = 'no-lock';
+        }
+        return $prefix . '_' . hash('sha256', $fingerprint);
+    }
+}

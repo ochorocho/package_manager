@@ -30,7 +30,7 @@ class BackgroundOperationService
         private readonly OperationStore $store,
         private readonly OperationLock $lock,
         private readonly PackageOperationOrchestrator $orchestrator,
-        private readonly ComposerService $composerService,
+        private readonly ComposerRunner $composer,
         private readonly Labels $labels,
     ) {}
 
@@ -50,13 +50,33 @@ class BackgroundOperationService
             }
             $this->store->save($operation);
         });
-        $error = $this->composerService->startTypo3Command([self::COMMAND, $operation->id], $this->store->createLogFile());
+        $error = $this->composer->startTypo3([self::COMMAND, $operation->id], $this->store->createLogFile());
         if ($error !== null) {
             $operation = $operation->with(OperationState::Aborted, $this->createFailure($operation, $error));
             $this->store->save($operation);
         }
 
         return $operation;
+    }
+
+    /**
+     * True if the last operation is a successful dry run of the same command by the same user
+     *
+     * @param list<string> $packages
+     */
+    public function isPreviewed(string $previewId, string $kind, array $packages, OperationOptions $options, int $userId): bool
+    {
+        $preview = $this->getCurrent();
+
+        return $preview !== null
+            && hash_equals($preview->id, $previewId)
+            && $preview->dryRun
+            && $preview->state === OperationState::Finished
+            && $preview->result?->composer->success === true
+            && $preview->kind === $kind
+            && $preview->packages === $packages
+            && (array)$preview->options === (array)$options
+            && $preview->userId === $userId;
     }
 
     /**

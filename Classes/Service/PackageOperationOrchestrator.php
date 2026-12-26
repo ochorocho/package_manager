@@ -64,7 +64,7 @@ final readonly class PackageOperationOrchestrator
         if ($composerResult->success && !$dryRun && !in_array($kind, self::KINDS_WITHOUT_EFFECT_ON_TYPO3, true)) {
             // Whatever the kind, composer.lock has likely changed and the
             // cached `composer outdated` snapshot is stale.
-            $this->cache->flushByTag(ComposerService::CACHE_TAG_OUTDATED);
+            $this->cache->flushByTag(PackageInformationService::CACHE_TAG_OUTDATED);
 
             if (in_array($kind, self::EXTENSION_SETUP_KINDS, true)) {
                 $extensionSetup = $this->composerService->runExtensionSetup();

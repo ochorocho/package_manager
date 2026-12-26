@@ -6,7 +6,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\File\JsonFile;
-use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Before;
@@ -145,10 +145,10 @@ final class RepositoryServiceTest extends UnitTestCase
     public function unknownRepositoryNeverReachesComposer(): void
     {
         $this->writeComposerJson([]);
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::never())->method('runComposer');
+        $composer = $this->createMock(ComposerRunner::class);
+        $composer->expects(self::never())->method('run');
 
-        $result = (new RepositoryService($composerService, new EnglishLabels()))->removeRepository('unknown');
+        $result = (new RepositoryService($composer, new EnglishLabels()))->removeRepository('unknown');
 
         self::assertFalse($result->success);
         self::assertStringContainsString('unknown', $result->errorOutput);
@@ -182,9 +182,9 @@ final class RepositoryServiceTest extends UnitTestCase
     #[DataProvider('credentialsOfAllTypes')]
     public function credentialsAreStoredAsComposerDoesWithoutRunningIt(string $type, array $credentials, mixed $expected): void
     {
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::never())->method(self::anything());
-        $subject = new RepositoryService($composerService, new EnglishLabels());
+        $composer = $this->createMock(ComposerRunner::class);
+        $composer->expects(self::never())->method(self::anything());
+        $subject = new RepositoryService($composer, new EnglishLabels());
 
         self::assertTrue($subject->setAuth($type, 'example.com:8080', $credentials)->success);
         self::assertSame([$type => ['example.com:8080' => $expected]], JsonFile::inProject('auth.json')->read());
@@ -249,9 +249,9 @@ final class RepositoryServiceTest extends UnitTestCase
 
     private function createSubject(?CliResult $result = null): RepositoryService
     {
-        $composerService = self::createStub(ComposerService::class);
-        $composerService->method('runComposer')->willReturn($result ?? new CliResult(false, '', 'Not found', 1));
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('run')->willReturn($result ?? new CliResult(false, '', 'Not found', 1));
 
-        return new RepositoryService($composerService, new EnglishLabels());
+        return new RepositoryService($composer, new EnglishLabels());
     }
 }

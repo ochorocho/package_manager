@@ -10,12 +10,15 @@ use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Service\BackgroundOperationService;
+use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\OperationLock;
+use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\OperationStore;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Locking\LockFactory;
@@ -53,12 +56,13 @@ final class BackgroundOperationServiceTest extends UnitTestCase
     #[Test]
     public function operationIsStartedThenRunAndKeepsItsResult(): void
     {
+        $composer = $this->createMock(ComposerRunner::class);
+        $composer->expects(self::once())->method('startTypo3')->willReturn(null);
         $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::once())->method('startTypo3Command')->willReturn(null);
         $composerService->expects(self::once())->method('updatePackages')
             ->with(['a/b'], true, new OperationOptions(patchOnly: true))
             ->willReturn(new ComposerResult(true, 'done', '', 0, true));
-        $subject = $this->createSubject($composerService);
+        $subject = $this->createSubject($composerService, $composer);
 
         $id = $subject->start('update', ['a/b'], true, new OperationOptions(patchOnly: true), 1)->id;
         self::assertSame(OperationState::Starting, $subject->getCurrent()?->state);
@@ -129,10 +133,10 @@ final class BackgroundOperationServiceTest extends UnitTestCase
     #[Test]
     public function failedStartIsReportedAtOnce(): void
     {
-        $composerService = self::createStub(ComposerService::class);
-        $composerService->method('startTypo3Command')->willReturn('No PHP');
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('startTypo3')->willReturn('No PHP');
 
-        $operation = $this->createSubject($composerService)->start('remove', ['a/b'], true, new OperationOptions(), 1);
+        $operation = $this->createSubject(self::createStub(ComposerService::class), $composer)->start('remove', ['a/b'], true, new OperationOptions(), 1);
 
         self::assertSame(OperationState::Aborted, $operation->state);
         self::assertSame('No PHP', $operation->result?->composer->errorOutput);
@@ -159,18 +163,41 @@ final class BackgroundOperationServiceTest extends UnitTestCase
         self::assertNull($this->store->load());
     }
 
+    /**
+     * @param list<string> $packages
+     */
+    #[Test]
+    #[TestWith([true, 'preview', 'update', ['a/b'], true, 1, true])]
+    #[TestWith([false, 'other', 'update', ['a/b'], true, 1, true])]
+    #[TestWith([false, 'preview', 'remove', ['a/b'], true, 1, true])]
+    #[TestWith([false, 'preview', 'update', ['a/b', 'c/d'], true, 1, true])]
+    #[TestWith([false, 'preview', 'update', ['a/b'], false, 1, true])]
+    #[TestWith([false, 'preview', 'update', ['a/b'], true, 2, true])]
+    #[TestWith([false, 'preview', 'update', ['a/b'], true, 1, false])]
+    public function onlyTheSameCommandOfTheSameUserIsPreviewed(bool $expected, string $id, string $kind, array $packages, bool $patchOnly, int $userId, bool $success): void
+    {
+        $options = new OperationOptions(patchOnly: true);
+        $result = new OperationResult('update', ['a/b'], new ComposerResult($success, '', '', 0, true), null, null, '');
+        $this->store->save(new Operation('preview', 'update', ['a/b'], true, $options, 1, time(), OperationState::Finished, $result));
+
+        $isPreviewed = $this->createSubject(self::createStub(ComposerService::class))
+            ->isPreviewed($id, $kind, $packages, new OperationOptions(patchOnly: $patchOnly), $userId);
+
+        self::assertSame($expected, $isPreviewed);
+    }
+
     private function createOperation(OperationState $state, ?int $createdAt = null): Operation
     {
         return new Operation('id', 'remove', ['a/b'], false, new OperationOptions(), 1, $createdAt ?? time(), $state);
     }
 
-    private function createSubject(ComposerService $composerService): BackgroundOperationService
+    private function createSubject(ComposerService $composerService, ?ComposerRunner $composer = null): BackgroundOperationService
     {
         return new BackgroundOperationService(
             $this->store,
             $this->lock,
             new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class)),
-            $composerService,
+            $composer ?? self::createStub(ComposerRunner::class),
             new EnglishLabels()
         );
     }

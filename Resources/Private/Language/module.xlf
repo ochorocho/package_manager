@@ -247,6 +247,8 @@
             <trans-unit id="installed.badge.update.patch"><source>Patch update</source></trans-unit>
 
             <!-- Search: filter, pagination and announcement -->
+            <trans-unit id="search.failures"><source>These sources could not be searched, so packages may be missing</source></trans-unit>
+            <trans-unit id="search.failures.status"><source>%s (HTTP status %s)</source></trans-unit>
             <trans-unit id="search.input.label"><source>Search packages</source></trans-unit>
             <trans-unit id="search.extensionsOnly"><source>Only TYPO3 extensions</source></trans-unit>
             <trans-unit id="search.results.count"><source>%s packages found</source></trans-unit>
@@ -287,6 +289,7 @@
             <trans-unit id="error.notInstalled"><source>Package "%s" is not installed.</source></trans-unit>
             <trans-unit id="error.protected"><source>Package "%s" is protected and can't be removed, as the system may depend on it.</source></trans-unit>
             <trans-unit id="error.confirmationRequired"><source>Please check the preview and confirm the changes first.</source></trans-unit>
+            <trans-unit id="error.previewOutdated"><source>The preview is not valid any more, as another operation was started since. Please start again.</source></trans-unit>
             <trans-unit id="error.repositoryIncomplete"><source>Name, type and URL are required.</source></trans-unit>
             <trans-unit id="error.repositoryNotFound"><source>Repository "%s" was not found in composer.json.</source></trans-unit>
             <trans-unit id="error.repositoryType"><source>Unknown repository type. Allowed: %s</source></trans-unit>

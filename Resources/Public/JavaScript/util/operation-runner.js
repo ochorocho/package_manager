@@ -125,14 +125,14 @@ export async function runOperation(kind, packages, { displayName = describePacka
     const parameters = packages.length > 0 ? { ...options, packages } : { ...options, all: true };
 
     try {
-        const choice = KINDS_WITHOUT_DRY_RUN.includes(kind)
-            ? await showConfirmModal({ kind, actionLabel, displayName })
+        const confirmation = KINDS_WITHOUT_DRY_RUN.includes(kind)
+            ? await confirmOperation(kind, displayName)
             : await previewOperation(kind, packages, parameters, displayName);
-        if (choice !== 'confirm') {
+        if (confirmation === null) {
             return false;
         }
 
-        const operation = await startOperation(kind, { ...parameters, dryRun: false, confirmed: true });
+        const operation = await startOperation(kind, { ...parameters, ...confirmation, dryRun: false });
         return showResult(kind, packages, await waitForResult(operation, displayName));
     } catch (error) {
         await showFailure(error, actionLabel);
@@ -143,13 +143,22 @@ export async function runOperation(kind, packages, { displayName = describePacka
 }
 
 /**
- * Run the dry run and let the user decide.
+ * @returns the parameter that confirms the operation, null if the user cancels
+ */
+async function confirmOperation(kind, displayName) {
+    const choice = await showConfirmModal({ kind, actionLabel: labels.get(`action.${kind}`), displayName });
+    return choice === 'confirm' ? { confirmed: true } : null;
+}
+
+/**
+ * Run the dry run and let the user decide. The server only accepts the ID of this preview.
  *
- * @returns 'confirm' or 'cancel'
+ * @returns the parameter that confirms the operation, null if the user cancels
  */
 async function previewOperation(kind, packages, parameters, displayName) {
+    const preview = await startOperation(kind, { ...parameters, dryRun: true });
     const [dryRunData, dependents] = await Promise.all([
-        startOperation(kind, { ...parameters, dryRun: true }).then((operation) => waitForResult(operation, displayName)),
+        waitForResult(preview, displayName),
         kind === 'remove' ? loadOtherDependents(packages[0]) : [],
     ]);
     if (dryRunData === null) {
@@ -157,7 +166,8 @@ async function previewOperation(kind, packages, parameters, displayName) {
     }
 
     setBusy(true);
-    return showDryRunModal({ kind, dryRunData, dependents, actionLabel: labels.get(`action.${kind}`), displayName });
+    const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel: labels.get(`action.${kind}`), displayName });
+    return choice === 'confirm' ? { previewId: preview.id } : null;
 }
 
 /**
