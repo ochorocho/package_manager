@@ -14,6 +14,8 @@ export default defineConfig({
     forbidOnly: !!process.env.CI,
     retries: process.env.CI ? 2 : 1,
     workers: 1,
+    // Every test logs in and may wait for Composer.
+    timeout: 90_000,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
         baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'https://pm.ddev.site',

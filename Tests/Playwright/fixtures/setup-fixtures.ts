@@ -47,7 +47,9 @@ export class BackendHelper {
     }
 
     async login(): Promise<void> {
-        await this.page.goto('/typo3/', { waitUntil: 'domcontentloaded' });
+        // Wait for "load": the async login script copies the password into the
+        // submitted field, without it TYPO3 receives an empty password.
+        await this.page.goto('/typo3/', { waitUntil: 'load' });
 
         const alreadyLoggedIn = await this.page
             .locator('typo3-backend-module-menu, [data-modulemenu-identifier]')
