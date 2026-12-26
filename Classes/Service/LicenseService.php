@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Dto\WebLink;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 
 /**
@@ -60,8 +61,7 @@ class LicenseService
         // Vendor => link => package names without the vendor
         foreach ($this->runJson('fund') as $vendor => $vendorLinks) {
             foreach ((array)$vendorLinks as $link => $names) {
-                // Comes from the packages, so don't trust the scheme.
-                if (preg_match('#^https?://#i', (string)$link) !== 1) {
+                if (WebLink::sanitize($link) === '') {
                     continue;
                 }
                 foreach ((array)$names as $name) {

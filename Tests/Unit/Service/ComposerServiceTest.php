@@ -77,6 +77,17 @@ final class ComposerServiceTest extends UnitTestCase
     }
 
     #[Test]
+    public function linksOfAPackageAreWebAddresses(): void
+    {
+        $json = '{"name":"a/b","homepage":"javascript:alert(1)","support":{"source":"javascript:alert(2)","issues":"https://example.com/issues"}}';
+
+        self::assertSame(
+            ['name' => 'a/b', 'homepage' => '', 'support' => ['source' => '', 'issues' => 'https://example.com/issues']],
+            $this->createSubject(new CliResult(true, $json, '', 0))->getPackageInfo('a/b')
+        );
+    }
+
+    #[Test]
     public function auditWithoutResultIsAFailure(): void
     {
         $this->expectException(ComposerCommandFailedException::class);
