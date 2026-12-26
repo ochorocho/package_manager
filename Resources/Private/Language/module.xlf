@@ -281,6 +281,7 @@
             <trans-unit id="error.protected"><source>Package "%s" is protected and can't be removed, as the system may depend on it.</source></trans-unit>
             <trans-unit id="error.confirmationRequired"><source>Please check the preview and confirm the changes first.</source></trans-unit>
             <trans-unit id="error.repositoryIncomplete"><source>Name, type and URL are required.</source></trans-unit>
+            <trans-unit id="error.repositoryNotFound"><source>Repository "%s" was not found in composer.json.</source></trans-unit>
             <trans-unit id="error.repositoryType"><source>Unknown repository type. Allowed: %s</source></trans-unit>
             <trans-unit id="error.authIncomplete"><source>Authentication type and host are required.</source></trans-unit>
             <trans-unit id="modal.addRepo.validation.nameRequired"><source>Repository name is required</source></trans-unit>

@@ -7,6 +7,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\RepositoryService;
+use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Before;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Core\Environment;
@@ -77,6 +78,45 @@ final class RepositoryServiceTest extends UnitTestCase
     }
 
     #[Test]
+    public function emptyObjectsStayObjectsWhenARepositoryIsRemoved(): void
+    {
+        file_put_contents(
+            $this->projectPath . '/composer.json',
+            '{"require": {}, "config": {}, "extra": {"empty": {}}, "repositories": {"remove-me": {"type": "vcs", "url": "https://example.com/a.git"}}}'
+        );
+
+        self::assertTrue($this->createSubject()->removeRepository('remove-me')->success);
+        self::assertSame(
+            '{"require":{},"config":{},"extra":{"empty":{}},"repositories":{}}',
+            json_encode(json_decode((string)file_get_contents($this->projectPath . '/composer.json')))
+        );
+    }
+
+    #[Test]
+    public function repositoryWithoutNameIsRemovedByItsPosition(): void
+    {
+        $this->writeComposerJson([
+            ['type' => 'vcs', 'url' => 'https://example.com/a.git'],
+            ['type' => 'vcs', 'url' => 'https://example.com/b.git'],
+        ]);
+
+        // Composer 2.11 reports success here without a change.
+        self::assertTrue($this->createSubject(new CliResult(true, '', '', 0))->removeRepository('1')->success);
+        self::assertSame(['https://example.com/a.git'], array_column($this->createSubject()->listRepositories(), 'url'));
+    }
+
+    #[Test]
+    public function successOfComposerWithoutAChangeIsAnError(): void
+    {
+        $this->writeComposerJson([]);
+
+        $result = $this->createSubject(new CliResult(true, '', '', 0))->removeRepository('unknown');
+
+        self::assertFalse($result->success);
+        self::assertStringContainsString('unknown', $result->errorOutput);
+    }
+
+    #[Test]
     public function credentialsAreNoOptionsAndNotPartOfTheCommandShown(): void
     {
         $composerService = $this->createMock(ComposerService::class);
@@ -84,7 +124,7 @@ final class RepositoryServiceTest extends UnitTestCase
             ->with(['config', '--no-interaction', '--no-ansi', '--', 'http-basic.example.com', 'user', '--secret'])
             ->willReturn(new CliResult(true, '', '', 0));
 
-        $result = (new RepositoryService($composerService))
+        $result = (new RepositoryService($composerService, new EnglishLabels()))
             ->setAuth('http-basic', 'example.com', ['username' => 'user', 'password' => '--secret']);
 
         self::assertStringNotContainsString('secret', $result->command);
@@ -101,11 +141,11 @@ final class RepositoryServiceTest extends UnitTestCase
         );
     }
 
-    private function createSubject(): RepositoryService
+    private function createSubject(?CliResult $result = null): RepositoryService
     {
         $composerService = self::createStub(ComposerService::class);
-        $composerService->method('runComposer')->willReturn(new CliResult(false, '', 'Not found', 1));
+        $composerService->method('runComposer')->willReturn($result ?? new CliResult(false, '', 'Not found', 1));
 
-        return new RepositoryService($composerService);
+        return new RepositoryService($composerService, new EnglishLabels());
     }
 }

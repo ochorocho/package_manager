@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\File\JsonFile;
 use TYPO3\CMS\Core\Core\Environment;
 
 /**
@@ -30,6 +31,7 @@ class RepositoryService
 
     public function __construct(
         private readonly ComposerService $composerService,
+        private readonly Labels $labels,
     ) {}
 
     /**
@@ -39,33 +41,13 @@ class RepositoryService
      */
     public function listRepositories(): array
     {
-        $composerJsonPath = Environment::getProjectPath() . '/composer.json';
-        if (!file_exists($composerJsonPath)) {
-            return [];
-        }
-
-        $content = file_get_contents($composerJsonPath);
-        if ($content === false) {
-            return [];
-        }
-
-        $data = json_decode($content, true);
-        if (!is_array($data) || !isset($data['repositories'])) {
-            return [];
-        }
-
         $repos = [];
-        foreach ($data['repositories'] as $key => $repo) {
+        foreach ((array)(JsonFile::inProject('composer.json')->read()['repositories'] ?? []) as $key => $repo) {
             if (!is_array($repo)) {
                 continue;
             }
-            // composer writes repositories either keyed by name
-            // ({"my-repo": {...}}) or as an array entry with a "name" field
-            // ([{"name": "my-repo", ...}]). Accept both, preferring the
-            // string key when present.
-            $name = is_string($key) ? $key : (is_string($repo['name'] ?? null) ? $repo['name'] : (string)$key);
             $repos[] = [
-                'name' => $name,
+                'name' => $this->getRepositoryName($key, $repo),
                 'type' => $repo['type'] ?? 'unknown',
                 'url' => $repo['url'] ?? '',
             ];
@@ -99,103 +81,68 @@ class RepositoryService
     /**
      * Remove a repository from composer.json
      *
-     * First tries `composer config --unset repositories.<name>` (works when
-     * composer.json uses the keyed object form). If composer reports the
-     * entry was not found, falls back to rewriting composer.json directly
-     * to handle the alternative array form where the name is carried on
-     * a "name" field inside the entry.
+     * Older Composer versions can't remove entries of the list notation, and
+     * newer ones report success even if they did not find the repository.
+     * So the result is checked, and the entry removed here if it is still there.
      */
     public function removeRepository(string $name): ComposerResult
     {
+        $before = $this->listRepositories();
         $cliResult = $this->composerService->runComposer(
             ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
             self::COMMAND_TIMEOUT
         );
+        $isRemoved = $this->listRepositories() !== $before;
+        $errorOutput = $cliResult->errorOutput;
 
-        if ($cliResult->success) {
-            return new ComposerResult(
-                success: true,
-                output: $cliResult->output,
-                errorOutput: $cliResult->errorOutput,
-                exitCode: 0,
-                isDryRun: false,
-                command: 'composer config --unset repositories.' . $name,
-            );
-        }
-
-        // Fallback: manually rewrite composer.json for array-form entries.
-        $rewrittenCount = $this->removeRepositoryFromComposerJson($name);
-        if ($rewrittenCount > 0) {
-            return new ComposerResult(
-                success: true,
-                output: sprintf('Removed %d repository entry matching "%s" from composer.json', $rewrittenCount, $name),
-                errorOutput: '',
-                exitCode: 0,
-                isDryRun: false,
-                command: 'composer config --unset repositories.' . $name,
-            );
+        if (!$isRemoved) {
+            try {
+                $isRemoved = $this->removeRepositoryFromComposerJson($name);
+                $errorOutput = $isRemoved ? '' : $this->labels->get('error.repositoryNotFound', $name);
+            } catch (\RuntimeException $e) {
+                $errorOutput = $e->getMessage();
+            }
         }
 
         return new ComposerResult(
-            success: false,
+            success: $isRemoved,
             output: $cliResult->output,
-            errorOutput: $cliResult->errorOutput,
-            exitCode: $cliResult->exitCode,
+            errorOutput: $errorOutput,
+            exitCode: $isRemoved ? 0 : 1,
             isDryRun: false,
             command: 'composer config --unset repositories.' . $name,
         );
     }
 
-    /**
-     * Remove any repository entry matching the given name from composer.json.
-     *
-     * Handles both the keyed object form ({"my-repo": {...}}) and the array
-     * form with a "name" field ([{"name": "my-repo", ...}]).
-     *
-     * @return int number of entries removed
-     */
-    private function removeRepositoryFromComposerJson(string $name): int
+    private function removeRepositoryFromComposerJson(string $name): bool
     {
-        $composerJsonPath = Environment::getProjectPath() . '/composer.json';
-        if (!file_exists($composerJsonPath)) {
-            return 0;
-        }
-        $content = file_get_contents($composerJsonPath);
-        if ($content === false) {
-            return 0;
-        }
-        $data = json_decode($content, true);
-        if (!is_array($data) || !isset($data['repositories']) || !is_array($data['repositories'])) {
-            return 0;
+        if (!in_array($name, array_column($this->listRepositories(), 'name'), true)) {
+            return false;
         }
 
-        $originalCount = count($data['repositories']);
-        $filtered = [];
-        foreach ($data['repositories'] as $key => $repo) {
-            $matchesByKey = is_string($key) && $key === $name;
-            $matchesByField = is_array($repo) && isset($repo['name']) && $repo['name'] === $name;
-            if ($matchesByKey || $matchesByField) {
-                continue;
-            }
-            if (is_string($key)) {
-                $filtered[$key] = $repo;
-            } else {
-                $filtered[] = $repo;
-            }
-        }
+        JsonFile::inProject('composer.json')->change(function (\stdClass $data) use ($name): void {
+            $isList = is_array($data->repositories);
+            $repositories = array_filter(
+                (array)$data->repositories,
+                fn(mixed $repository, int|string $key): bool => !$repository instanceof \stdClass
+                    || $this->getRepositoryName($key, (array)$repository) !== $name,
+                ARRAY_FILTER_USE_BOTH
+            );
+            $data->repositories = $isList ? array_values($repositories) : (object)$repositories;
+        });
 
-        $removed = $originalCount - count($filtered);
-        if ($removed === 0) {
-            return 0;
-        }
+        return true;
+    }
 
-        $data['repositories'] = $filtered;
-        $json = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-        if ($json === false) {
-            return 0;
-        }
-        file_put_contents($composerJsonPath, $json . "\n");
-        return $removed;
+    /**
+     * Composer keys repositories by name ({"my-repo": {...}}) or lists them
+     * with a "name" field ([{"name": "my-repo", ...}]).
+     *
+     * @param array<mixed> $repository
+     */
+    private function getRepositoryName(int|string $key, array $repository): string
+    {
+        return is_int($key) && is_string($repository['name'] ?? null) ? $repository['name'] : (string)$key;
     }
 
     /**
