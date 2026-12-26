@@ -6,7 +6,7 @@ namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
-use TYPO3\CMS\Core\Core\Environment;
+use Ochorocho\PackageManager\File\JsonFile;
 
 /**
  * Explains why a package is installed, or why a version of it can't be
@@ -99,10 +99,9 @@ class DependencyService
      */
     private function getProjectName(): string
     {
-        $path = Environment::getProjectPath() . '/composer.json';
-        $data = is_file($path) ? json_decode((string)file_get_contents($path), true) : null;
+        $name = JsonFile::inProject('composer.json')->read()['name'] ?? null;
 
-        return is_array($data) && is_string($data['name'] ?? null) ? strtolower($data['name']) : '__root__';
+        return is_string($name) ? strtolower($name) : '__root__';
     }
 
     private function failure(string $command, CliResult $result): ComposerCommandFailedException

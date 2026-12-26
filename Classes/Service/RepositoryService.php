@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Dto\AuthType;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\File\JsonFile;
 
@@ -17,21 +18,6 @@ use Ochorocho\PackageManager\File\JsonFile;
 class RepositoryService
 {
     private const COMMAND_TIMEOUT = 30;
-
-    /**
-     * Fields of each type in auth.json. A single one is stored as plain
-     * value, custom headers as a list of "Name: value".
-     */
-    private const AUTH_FIELDS = [
-        'http-basic' => ['username', 'password'],
-        'bearer' => ['token'],
-        'github-oauth' => ['token'],
-        'gitlab-token' => ['token'],
-        'gitlab-oauth' => ['token'],
-        'bitbucket-oauth' => ['consumer-key', 'consumer-secret'],
-        'forgejo-token' => ['username', 'token'],
-        'custom-headers' => ['headers'],
-    ];
 
     public function __construct(
         private readonly ComposerService $composerService,
@@ -94,14 +80,7 @@ class RepositoryService
             self::COMMAND_TIMEOUT
         );
 
-        return new ComposerResult(
-            success: $cliResult->success,
-            output: $cliResult->output,
-            errorOutput: $cliResult->errorOutput,
-            exitCode: $cliResult->exitCode,
-            isDryRun: false,
-            command: 'composer config repositories.' . $name . ' ' . $type . ' ' . $url,
-        );
+        return ComposerResult::fromCliResult($cliResult, 'composer config repositories.' . $name . ' ' . $type . ' ' . $url);
     }
 
     /**
@@ -115,7 +94,7 @@ class RepositoryService
     {
         $before = $this->listRepositories();
         if (!in_array($name, array_column($before, 'name'), true)) {
-            return $this->failure($this->labels->get('error.repositoryNotFound', $name));
+            return ComposerResult::failure($this->labels->get('error.repositoryNotFound', $name));
         }
         $cliResult = $this->composerService->runComposer(
             ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
@@ -180,20 +159,14 @@ class RepositoryService
     public function listAuth(): array
     {
         $data = JsonFile::inProject('auth.json')->read();
-        $authEntries = [];
-
-        foreach (array_keys(self::AUTH_FIELDS) as $key) {
-            if (isset($data[$key]) && is_array($data[$key])) {
-                foreach (array_keys($data[$key]) as $host) {
-                    $authEntries[] = [
-                        'host' => (string)$host,
-                        'type' => $key,
-                    ];
-                }
+        $entries = [];
+        foreach (AuthType::cases() as $type) {
+            foreach (array_keys((array)($data[$type->value] ?? [])) as $host) {
+                $entries[] = ['host' => (string)$host, 'type' => $type->value];
             }
         }
 
-        return $authEntries;
+        return $entries;
     }
 
     /**
@@ -203,19 +176,18 @@ class RepositoryService
      */
     public function setAuth(string $type, string $host, #[\SensitiveParameter] array $credentials): ComposerResult
     {
-        if (!isset(self::AUTH_FIELDS[$type])) {
-            return $this->failure($this->labels->get('error.authType', implode(', ', array_keys(self::AUTH_FIELDS))));
+        $authType = AuthType::tryFrom($type);
+        if ($authType === null) {
+            return ComposerResult::failure($this->labels->get('error.authType', implode(', ', array_column(AuthType::cases(), 'value'))));
         }
-        $value = $type === 'custom-headers'
-            ? $this->getHeaderLines($credentials['headers'] ?? null)
-            : $this->getCredentialFields(self::AUTH_FIELDS[$type], $credentials);
-        if ($value === []) {
-            return $this->failure($this->labels->get('error.credentialsIncomplete'));
+        $entry = $authType->createEntry($credentials);
+        if ($entry === null) {
+            return ComposerResult::failure($this->labels->get('error.credentialsIncomplete'));
         }
 
-        return $this->changeAuth(static function (\stdClass $auth) use ($type, $host, $value): void {
+        return $this->changeAuth(static function (\stdClass $auth) use ($type, $host, $entry): void {
             $entries = (object)($auth->{$type} ?? []);
-            $entries->{$host} = count($value) === 1 && $type !== 'custom-headers' ? reset($value) : $value;
+            $entries->{$host} = $entry;
             $auth->{$type} = $entries;
         });
     }
@@ -227,7 +199,7 @@ class RepositoryService
     {
         $entry = ['host' => $host, 'type' => $type];
         if (!in_array($entry, $this->listAuth(), true)) {
-            return $this->failure($this->labels->get('error.authNotFound', $host));
+            return ComposerResult::failure($this->labels->get('error.authNotFound', $host));
         }
 
         return $this->changeAuth(static function (\stdClass $auth) use ($type, $host): void {
@@ -240,43 +212,6 @@ class RepositoryService
     }
 
     /**
-     * @param list<string> $fields
-     * @param array<string, mixed> $credentials
-     * @return array<string, string> Empty if a field is missing
-     */
-    private function getCredentialFields(array $fields, #[\SensitiveParameter] array $credentials): array
-    {
-        $values = [];
-        foreach ($fields as $field) {
-            $value = $credentials[$field] ?? null;
-            if (!is_string($value) || $value === '') {
-                return [];
-            }
-            $values[$field] = $value;
-        }
-
-        return $values;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private function getHeaderLines(#[\SensitiveParameter] mixed $headers): array
-    {
-        $lines = [];
-        foreach (is_array($headers) ? $headers : [] as $header) {
-            $name = is_string($header['name'] ?? null) ? trim($header['name']) : '';
-            $value = is_string($header['value'] ?? null) ? $header['value'] : '';
-            // A line break would add another header.
-            if ($name !== '' && preg_match('/[\r\n]/', $name . $value) !== 1) {
-                $lines[] = $name . ': ' . $value;
-            }
-        }
-
-        return $lines;
-    }
-
-    /**
      * @param callable(\stdClass): void $change
      */
     private function changeAuth(callable $change): ComposerResult
@@ -284,15 +219,10 @@ class RepositoryService
         try {
             JsonFile::inProject('auth.json')->change($change);
         } catch (\RuntimeException $e) {
-            return $this->failure($e->getMessage());
+            return ComposerResult::failure($e->getMessage());
         }
 
         return new ComposerResult(success: true, output: '', errorOutput: '', exitCode: 0, isDryRun: false);
-    }
-
-    private function failure(string $message): ComposerResult
-    {
-        return new ComposerResult(success: false, output: '', errorOutput: $message, exitCode: 1, isDryRun: false);
     }
 
     /**
@@ -313,26 +243,11 @@ class RepositoryService
 
         $data = JsonFile::inProject('auth.json')->read();
 
-        if (isset($data['http-basic'][$host]) && is_array($data['http-basic'][$host])) {
-            $username = (string)($data['http-basic'][$host]['username'] ?? '');
-            $password = (string)($data['http-basic'][$host]['password'] ?? '');
-            return ['Authorization' => 'Basic ' . base64_encode($username . ':' . $password)];
-        }
-
-        if (isset($data['bearer'][$host]) && is_string($data['bearer'][$host])) {
-            return ['Authorization' => 'Bearer ' . $data['bearer'][$host]];
-        }
-
-        if (isset($data['gitlab-token'][$host]) && is_string($data['gitlab-token'][$host])) {
-            return ['PRIVATE-TOKEN' => $data['gitlab-token'][$host]];
-        }
-
-        if (isset($data['gitlab-oauth'][$host]) && is_string($data['gitlab-oauth'][$host])) {
-            return ['Authorization' => 'Bearer ' . $data['gitlab-oauth'][$host]];
-        }
-
-        if (isset($data['github-oauth'][$host]) && is_string($data['github-oauth'][$host])) {
-            return ['Authorization' => 'token ' . $data['github-oauth'][$host]];
+        foreach (AuthType::cases() as $type) {
+            $headers = $type->createHttpHeaders($data[$type->value][$host] ?? null);
+            if ($headers !== []) {
+                return $headers;
+            }
         }
 
         return [];

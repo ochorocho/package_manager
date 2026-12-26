@@ -20,64 +20,28 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
  * For lazy-loading repos, fetches the provider list to discover package names,
  * then fetches p2/ metadata for each package to get descriptions and versions.
  */
-class ComposerRepoSearchProvider implements PackageSearchProviderInterface
+class ComposerRepoSearchProvider extends CachedSearchProvider
 {
-    private const CACHE_TTL = 3600; // 1 hour
+    private const LIFETIME = 3600; // 1 hour
 
     public function __construct(
-        private readonly string $name,
-        private readonly string $url,
+        string $name,
+        string $url,
         private readonly RepositoryClient $client,
-        private readonly FrontendInterface $cache,
+        FrontendInterface $cache,
         private readonly LoggerInterface $logger,
-    ) {}
-
-    public function getIdentifier(): string
-    {
-        return 'composer_' . $this->name;
+    ) {
+        parent::__construct($name, $url, $cache);
     }
 
-    public function getLabel(): string
+    protected function getType(): string
     {
-        return $this->name;
+        return 'composer';
     }
 
-    public function search(string $query): array
+    protected function getLifetime(): int
     {
-        $allPackages = $this->getAllPackages();
-        if ($allPackages === []) {
-            return [];
-        }
-
-        $queryLower = mb_strtolower($query);
-
-        return array_values(array_filter(
-            $allPackages,
-            static fn(PackageInfo $pkg): bool =>
-                str_contains(mb_strtolower($pkg->name), $queryLower)
-                || str_contains(mb_strtolower($pkg->description), $queryLower),
-        ));
-    }
-
-    /**
-     * Get all packages from this Composer repository (cached)
-     *
-     * @return list<PackageInfo>
-     */
-    private function getAllPackages(): array
-    {
-        $cacheKey = $this->buildCacheKey();
-
-        $cached = $this->cache->get($cacheKey);
-        if ($cached !== false) {
-            return $cached;
-        }
-
-        $packages = $this->fetchPackages();
-
-        $this->cache->set($cacheKey, $packages, ['composer_repo'], self::CACHE_TTL);
-
-        return $packages;
+        return self::LIFETIME;
     }
 
     /**
@@ -85,7 +49,7 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
      *
      * @return list<PackageInfo>
      */
-    private function fetchPackages(): array
+    protected function loadPackages(): array
     {
         $packagesUrl = $this->resolvePackagesJsonUrl();
 
@@ -203,7 +167,7 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
         }
 
         // Fallback: return packages with names only (no metadata-url available)
-        return $this->buildMinimalPackageInfos($packageNames);
+        return array_map(fn(string $name): PackageInfo => PackageInfo::named($name, $this->name), $packageNames);
     }
 
     /**
@@ -246,34 +210,10 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
             }
 
             $metaData = $this->fetchJson($metadataUrl);
-            if ($metaData === null) {
-                // Fallback: create a minimal PackageInfo with just the name
-                $packages[] = new PackageInfo(
-                    name: $packageName,
-                    description: '',
-                    version: '',
-                    type: '',
-                    url: '',
-                    downloads: 0,
-                    favers: 0,
-                    source: $this->name,
-                );
-                continue;
-            }
-
             // p2/ response format: { "packages": { "vendor/name": { "version": {...}, ... } } }
             $pkgVersions = $metaData['packages'][$packageName] ?? [];
             if (!is_array($pkgVersions) || $pkgVersions === []) {
-                $packages[] = new PackageInfo(
-                    name: $packageName,
-                    description: '',
-                    version: '',
-                    type: '',
-                    url: '',
-                    downloads: 0,
-                    favers: 0,
-                    source: $this->name,
-                );
+                $packages[] = PackageInfo::named($packageName, $this->name);
                 continue;
             }
 
@@ -290,29 +230,6 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
         }
 
         return $packages;
-    }
-
-    /**
-     * Build minimal PackageInfo DTOs when only names are available
-     *
-     * @param list<string> $packageNames
-     * @return list<PackageInfo>
-     */
-    private function buildMinimalPackageInfos(array $packageNames): array
-    {
-        return array_map(
-            fn(string $name): PackageInfo => new PackageInfo(
-                name: $name,
-                description: '',
-                version: '',
-                type: '',
-                url: '',
-                downloads: 0,
-                favers: 0,
-                source: $this->name,
-            ),
-            $packageNames,
-        );
     }
 
     /**
@@ -412,11 +329,5 @@ class ComposerRepoSearchProvider implements PackageSearchProviderInterface
         $port = isset($parsed['port']) ? ':' . $parsed['port'] : '';
 
         return $scheme . '://' . $host . $port;
-    }
-
-    private function buildCacheKey(): string
-    {
-        $key = 'composer_repo_' . md5($this->name . '_' . $this->url);
-        return preg_replace('/[^a-zA-Z0-9_%\\-&]/', '_', $key) ?? $key;
     }
 }

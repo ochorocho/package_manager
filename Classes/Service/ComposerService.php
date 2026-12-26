@@ -10,6 +10,7 @@ use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\WebLink;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\File\JsonFile;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
@@ -158,7 +159,7 @@ class ComposerService
      */
     public function getInstalledPackages(): array
     {
-        $data = $this->readProjectFile('vendor/composer/installed.json');
+        $data = JsonFile::inProject('vendor/composer/installed.json')->read();
 
         // installed.json can have packages at root level or under 'packages' key
         $packageList = $data['packages'] ?? $data;
@@ -380,15 +381,7 @@ class ComposerService
      */
     public function runExtensionSetup(): ComposerResult
     {
-        $cliResult = $this->cliRunner->run($this->getTypo3Binary(), ['extension:setup'], self::OPERATION_TIMEOUT, $this->getEnvironment());
-
-        return new ComposerResult(
-            success: $cliResult->success,
-            output: $cliResult->output,
-            errorOutput: $cliResult->errorOutput,
-            exitCode: $cliResult->exitCode,
-            isDryRun: false,
-        );
+        return ComposerResult::fromCliResult($this->cliRunner->run($this->getTypo3Binary(), ['extension:setup'], self::OPERATION_TIMEOUT, $this->getEnvironment()));
     }
 
     /**
@@ -396,15 +389,7 @@ class ComposerService
      */
     public function flushCache(): ComposerResult
     {
-        $cliResult = $this->cliRunner->run($this->getTypo3Binary(), ['cache:flush'], self::INFO_TIMEOUT, $this->getEnvironment());
-
-        return new ComposerResult(
-            success: $cliResult->success,
-            output: $cliResult->output,
-            errorOutput: $cliResult->errorOutput,
-            exitCode: $cliResult->exitCode,
-            isDryRun: false,
-        );
+        return ComposerResult::fromCliResult($this->cliRunner->run($this->getTypo3Binary(), ['cache:flush'], self::INFO_TIMEOUT, $this->getEnvironment()));
     }
 
     /**
@@ -570,7 +555,7 @@ class ComposerService
      */
     private function areDevelopmentPackages(array $packages): bool
     {
-        $development = array_map(strtolower(...), array_keys((array)($this->readProjectFile('composer.json')['require-dev'] ?? [])));
+        $development = array_map(strtolower(...), array_keys((array)(JsonFile::inProject('composer.json')->read()['require-dev'] ?? [])));
         $names = array_map(static fn(string $package): string => strtolower(explode(':', $package, 2)[0]), $packages);
 
         return $names !== [] && array_diff($names, $development) === [];
@@ -589,21 +574,9 @@ class ComposerService
             'require', 'remove' => '--update-no-dev',
             default => null,
         };
-        $isInstalledWithoutDev = ($this->readProjectFile('vendor/composer/installed.json')['dev'] ?? true) === false;
+        $isInstalledWithoutDev = (JsonFile::inProject('vendor/composer/installed.json')->read()['dev'] ?? true) === false;
 
         return $option !== null && $isInstalledWithoutDev ? [$option] : [];
-    }
-
-    /**
-     * @return array<mixed> Empty if the file is missing or invalid
-     */
-    private function readProjectFile(string $path): array
-    {
-        $path = Environment::getProjectPath() . '/' . $path;
-        $content = is_file($path) ? file_get_contents($path) : false;
-        $data = $content === false ? null : json_decode($content, true);
-
-        return is_array($data) ? $data : [];
     }
 
     /**
@@ -622,16 +595,7 @@ class ComposerService
             $args[] = '--dry-run';
         }
 
-        $cliResult = $this->runComposer($args, self::OPERATION_TIMEOUT);
-
-        return new ComposerResult(
-            success: $cliResult->success,
-            output: $cliResult->output,
-            errorOutput: $cliResult->errorOutput,
-            exitCode: $cliResult->exitCode,
-            isDryRun: $dryRun,
-            command: $this->buildDisplayCommand($args),
-        );
+        return ComposerResult::fromCliResult($this->runComposer($args, self::OPERATION_TIMEOUT), $this->buildDisplayCommand($args), $dryRun);
     }
 
     /**

@@ -3,6 +3,7 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchRepositoriesAndAuth } from '@ochorocho/package-manager/api/repository-api.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 import {
@@ -24,6 +25,7 @@ export class RepositoriesPanel extends LitElement {
     static properties = {
         repositories: { type: Array, state: true },
         auth: { type: Array, state: true },
+        authTypes: { type: Array, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
     };
@@ -32,6 +34,7 @@ export class RepositoriesPanel extends LitElement {
         super();
         this.repositories = [];
         this.auth = [];
+        this.authTypes = [];
         this.loading = false;
         this.error = null;
         this._refresh = () => this.refresh();
@@ -61,6 +64,7 @@ export class RepositoriesPanel extends LitElement {
             const data = await fetchRepositoriesAndAuth();
             this.repositories = data.repositories;
             this.auth = data.auth;
+            this.authTypes = data.authTypes;
         } catch (error) {
             console.error(error);
             this.error = await resolveErrorMessage(error);
@@ -83,31 +87,21 @@ export class RepositoriesPanel extends LitElement {
     }
 
     renderRepositoryCard() {
-        return html`
-            <div class="card mb-4">
-                <div class="card-header">
-                    <div class="card-icon">
-                        <typo3-backend-icon identifier="actions-database" size="small"></typo3-backend-icon>
-                    </div>
-                    <div class="card-header-body">
-                        <h2 class="card-title">${labels.get('repositories.title')}</h2>
-                        <span class="card-subtitle">${labels.get('repositories.subtitle', [this.repositories.length])}</span>
-                    </div>
-                    <div class="card-header-actions">
-                        <button type="button" class="btn btn-primary btn-sm"
-                            @click=${() => openAddRepositoryModal(() => this.refresh())}>
-                            <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
-                            ${labels.get('repositories.action.add')}
-                        </button>
-                    </div>
-                </div>
-                ${this.repositories.length > 0 ? this.renderRepositoryTable() : html`
-                    <div class="card-body">
-                        <p class="mb-0">${labels.get('repositories.empty')}</p>
-                    </div>
-                `}
-            </div>
-        `;
+        return renderCard({
+            icon: 'actions-database',
+            title: labels.get('repositories.title'),
+            subtitle: labels.get('repositories.subtitle', [this.repositories.length]),
+            actions: html`
+                <button type="button" class="btn btn-primary btn-sm"
+                    @click=${() => openAddRepositoryModal(() => this.refresh())}>
+                    <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
+                    ${labels.get('repositories.action.add')}
+                </button>
+            `,
+            ...(this.repositories.length > 0
+                ? { content: this.renderRepositoryTable() }
+                : { body: html`<p class="mb-0">${labels.get('repositories.empty')}</p>` }),
+        });
     }
 
     renderRepositoryTable() {
@@ -145,31 +139,21 @@ export class RepositoriesPanel extends LitElement {
     }
 
     renderAuthCard() {
-        return html`
-            <div class="card mb-4">
-                <div class="card-header">
-                    <div class="card-icon">
-                        <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
-                    </div>
-                    <div class="card-header-body">
-                        <h2 class="card-title">${labels.get('auth.title')}</h2>
-                        <span class="card-subtitle">${labels.get('auth.subtitle')}</span>
-                    </div>
-                    <div class="card-header-actions">
-                        <button type="button" class="btn btn-primary btn-sm"
-                            @click=${() => openSetAuthModal(() => this.refresh())}>
-                            <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
-                            ${labels.get('auth.action.add')}
-                        </button>
-                    </div>
-                </div>
-                ${this.auth.length > 0 ? this.renderAuthTable() : html`
-                    <div class="card-body">
-                        <p class="mb-0">${labels.get('auth.empty')}</p>
-                    </div>
-                `}
-            </div>
-        `;
+        return renderCard({
+            icon: 'actions-lock',
+            title: labels.get('auth.title'),
+            subtitle: labels.get('auth.subtitle'),
+            actions: html`
+                <button type="button" class="btn btn-primary btn-sm"
+                    @click=${() => openSetAuthModal(this.authTypes, () => this.refresh())}>
+                    <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>
+                    ${labels.get('auth.action.add')}
+                </button>
+            `,
+            ...(this.auth.length > 0
+                ? { content: this.renderAuthTable() }
+                : { body: html`<p class="mb-0">${labels.get('auth.empty')}</p>` }),
+        });
     }
 
     renderAuthTable() {

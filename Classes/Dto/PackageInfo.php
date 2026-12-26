@@ -25,6 +25,14 @@ readonly class PackageInfo
     ) {}
 
     /**
+     * Create for a package of which only the name is known
+     */
+    public static function named(string $name, string $source): self
+    {
+        return new self($name, '', '', '', '', 0, 0, $source);
+    }
+
+    /**
      * Create from Packagist API search result
      *
      * @param array<string, mixed> $data

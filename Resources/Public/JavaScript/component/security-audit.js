@@ -5,7 +5,8 @@ import labels from '~labels/package_manager.module';
 import { fetchAudit } from '@ochorocho/package-manager/api/package-api.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
-import { isBusy, runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -14,12 +15,11 @@ import { renderError } from '@ochorocho/package-manager/util/view-states.js';
  * Shows known security problems and abandoned packages of the whole project,
  * so also of packages that are no TYPO3 extensions.
  */
-export class SecurityAudit extends LitElement {
+export class SecurityAudit extends BusyState(LitElement) {
     static properties = {
         audit: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
-        busy: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -27,10 +27,6 @@ export class SecurityAudit extends LitElement {
         this.audit = null;
         this.loading = false;
         this.error = null;
-        this.busy = isBusy();
-        this._onBusyChanged = () => {
-            this.busy = isBusy();
-        };
         this._onOperationCompleted = () => this.refresh();
     }
 
@@ -41,14 +37,12 @@ export class SecurityAudit extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
-        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     async refresh({ force = false } = {}) {

@@ -10,14 +10,13 @@ import {
     setAuth,
     removeAuth,
 } from '@ochorocho/package-manager/api/repository-api.js';
-import {
-    AUTH_TYPES,
-    AUTH_TYPE_DEFAULT_HOSTS,
-    findAuthType,
-} from '@ochorocho/package-manager/util/auth-types.js';
 import { openFormModal, renderField } from '@ochorocho/package-manager/modal/form-modal.js';
 
 const REPOSITORY_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const HEADER_FIELDS = [
+    { key: 'name', type: 'text', placeholder: 'API-TOKEN' },
+    { key: 'value', type: 'password' },
+];
 const REPOSITORY_TYPES = ['vcs', 'composer', 'path', 'artifact'];
 
 /**
@@ -111,21 +110,25 @@ function openRemovalModal({ question, ...options }) {
 
 /**
  * Open the credentials modal. Its fields depend on the selected type.
+ *
+ * @param authTypes definitions from the server, see AuthType::toArray()
  */
-export function openSetAuthModal(onSuccess) {
+export function openSetAuthModal(authTypes, onSuccess) {
+    const findAuthType = (value) => authTypes.find((type) => type.value === value);
+    const defaultHosts = authTypes.map(({ defaultHost }) => defaultHost);
     let nextRowId = 0;
     const newRow = () => ({ id: ++nextRowId, name: '', value: '' });
 
     const state = {
-        type: AUTH_TYPES[0].value,
-        host: AUTH_TYPES[0].defaultHost,
+        type: authTypes[0].value,
+        host: authTypes[0].defaultHost,
         fields: {},
         rows: [newRow()],
     };
 
     const setType = (type) => {
         // Keep a host the user entered, but not the default of another type.
-        if (!state.host || AUTH_TYPE_DEFAULT_HOSTS.includes(state.host)) {
+        if (!state.host || defaultHosts.includes(state.host)) {
             state.host = findAuthType(type).defaultHost;
         }
         state.type = type;
@@ -146,7 +149,7 @@ export function openSetAuthModal(onSuccess) {
                     <label class="form-label" for="auth-type">${labels.get('modal.auth.type')}</label>
                     <select class="form-select" id="auth-type" aria-describedby="auth-type-hint"
                         @change=${(e) => { setType(e.target.value); update(); }}>
-                        ${AUTH_TYPES.map(({ value }) => html`
+                        ${authTypes.map(({ value }) => html`
                             <option value="${value}" ?selected=${value === state.type}>${labels.get(`auth.type.${value}`)}</option>
                         `)}
                     </select>
@@ -157,16 +160,16 @@ export function openSetAuthModal(onSuccess) {
                     label: labels.get('modal.auth.host'),
                     value: state.host,
                     error: errors['auth-host'],
-                    placeholder: definition.hostPlaceholder,
+                    placeholder: definition.defaultHost || 'repo.example.org',
                     onInput: (value) => { state.host = value; },
                 })}
-                ${definition.multiRow
-                    ? renderHeaderRows(definition, state, errors, update, newRow)
+                ${definition.hasHeaders
+                    ? renderHeaderRows(state, errors, update, newRow)
                     : definition.fields.map((field) => renderField({
                         id: `auth-${field.key}`,
                         key: field.key,
                         label: labels.get(`auth.field.${field.key}`),
-                        type: field.type,
+                        type: field.isSecret ? 'password' : 'text',
                         value: state.fields[field.key] ?? '',
                         error: errors[`auth-${field.key}`],
                         onInput: (value) => { state.fields[field.key] = value; },
@@ -179,7 +182,7 @@ export function openSetAuthModal(onSuccess) {
             if (!state.host.trim()) {
                 errors['auth-host'] = labels.get('form.required');
             }
-            if (definition.multiRow && headers().length === 0) {
+            if (definition.hasHeaders && headers().length === 0) {
                 errors[`auth-header-name-${state.rows[0].id}`] = labels.get('modal.auth.validation.headerRequired');
             }
             for (const { key } of definition.fields) {
@@ -192,7 +195,7 @@ export function openSetAuthModal(onSuccess) {
         send: () => setAuth({
             type: state.type,
             host: state.host.trim(),
-            credentials: findAuthType(state.type).multiRow ? { headers: headers() } : { ...state.fields },
+            credentials: findAuthType(state.type).hasHeaders ? { headers: headers() } : { ...state.fields },
         }),
         success: () => labels.get('modal.auth.save.success', [state.host.trim()]),
         failure: labels.get('modal.auth.save.error'),
@@ -200,12 +203,12 @@ export function openSetAuthModal(onSuccess) {
     });
 }
 
-function renderHeaderRows(definition, state, errors, update, newRow) {
+function renderHeaderRows(state, errors, update, newRow) {
     return html`
         <div id="auth-header-rows">
             ${repeat(state.rows, (row) => row.id, (row) => html`
                 <div class="header-row d-flex flex-wrap gap-2 align-items-end">
-                    ${definition.rowFields.map((field) => html`
+                    ${HEADER_FIELDS.map((field) => html`
                         <div class="flex-fill">
                             ${renderField({
                                 id: `auth-header-${field.key}-${row.id}`,
