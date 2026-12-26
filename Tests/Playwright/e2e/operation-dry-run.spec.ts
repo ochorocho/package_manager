@@ -15,12 +15,15 @@ test.describe('Package Manager dry-run flow', () => {
         await backend.openPackageManager();
     });
 
-    test('Search yields results, install opens a dry-run modal, cancel closes it', async ({ backend }) => {
+    test('Search yields results, install opens a dry-run modal, cancel closes it', async ({ backend, page }) => {
         await backend.contentFrame.getByRole('tab', { name: /Search Registry/i }).click();
 
         const searchInput = backend.contentFrame.locator('input[type="search"]');
         await expect(searchInput).toBeVisible();
+        // The search starts delayed, so the page can't tell yet whether it is done.
+        const searchResponse = page.waitForResponse(/package-manager\/search/, { timeout: 30000 });
         await searchInput.fill('news');
+        await searchResponse;
 
         // Wait for search results (or the "no results" state) to resolve.
         const resultsCard = backend.contentFrame.locator('.card', {
