@@ -1,0 +1,24 @@
+name: Setup and start DDEV
+description: Installs DDEV, with a second try if a download fails, and starts the TYPO3 of this repository
+
+runs:
+  using: composite
+  steps:
+    - name: Setup DDEV
+      id: setup
+      continue-on-error: true
+      uses: ddev/github-action-setup-ddev@fdf2f5c97943bae638f31df6df86f1defa6210c0 # v1.12.1
+      with:
+        autostart: false
+
+    - name: Setup DDEV (second try)
+      if: steps.setup.outcome == 'failure'
+      uses: ddev/github-action-setup-ddev@fdf2f5c97943bae638f31df6df86f1defa6210c0 # v1.12.1
+      with:
+        autostart: false
+
+    - name: Start DDEV
+      # The `.ddev/scripts/setup-typo3.sh` post-start hook installs TYPO3 with
+      # all development tools in Build/.
+      shell: bash
+      run: ddev start

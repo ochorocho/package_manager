@@ -89,9 +89,4 @@ final readonly class RequestInput
         );
         return array_values(array_unique(array_filter($strings, static fn(string $value): bool => $value !== '')));
     }
-
-    public function has(string $key): bool
-    {
-        return array_key_exists($key, $this->data);
-    }
 }
