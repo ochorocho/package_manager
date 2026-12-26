@@ -6,9 +6,11 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
+use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerService;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -52,6 +54,65 @@ final class ComposerServiceTest extends UnitTestCase
         $json = '{"installed":[{"name":"a/b","version":"dev-main","latest":"[none matched]","latest-status":"update-possible"}]}';
 
         self::assertSame([], $this->createSubject(new CliResult(true, $json, '', 0))->getOutdatedPackages());
+    }
+
+    /**
+     * Exit codes of the audit: 1 for advisories, 2 for abandoned packages, 3 for both.
+     */
+    #[Test]
+    public function auditFindingsAreNoFailure(): void
+    {
+        $json = json_encode([
+            'advisories' => ['a/b' => [['title' => 'XSS', 'cve' => null, 'severity' => 'high', 'affectedVersions' => '<2', 'link' => 'javascript:alert(1)']]],
+            'abandoned' => ['c/d' => 'e/f', 'g/h' => null],
+        ], JSON_THROW_ON_ERROR);
+
+        self::assertSame(
+            [
+                'advisories' => [['package' => 'a/b', 'title' => 'XSS', 'cve' => '', 'severity' => 'high', 'affectedVersions' => '<2', 'link' => '']],
+                'abandoned' => ['c/d' => 'e/f', 'g/h' => ''],
+            ],
+            $this->createSubject(new CliResult(false, $json, '', 3))->getAudit()
+        );
+    }
+
+    #[Test]
+    public function auditWithoutResultIsAFailure(): void
+    {
+        $this->expectException(ComposerCommandFailedException::class);
+
+        $this->createSubject(new CliResult(false, '', 'No network', 100))->getAudit();
+    }
+
+    /**
+     * @return iterable<string, array{list<string>, UpdateOptions, string}>
+     */
+    public static function updateCommands(): iterable
+    {
+        yield 'all' => [[], new UpdateOptions(), 'composer update'];
+        yield 'all, patches only' => [[], new UpdateOptions(patchOnly: true), 'composer update --patch-only'];
+        yield 'all, minimal changes would update nothing' => [[], new UpdateOptions(minimalChanges: true), 'composer update'];
+        yield 'selected' => [['a/b', 'c/d'], new UpdateOptions(true, true), 'composer update a/b c/d --with-all-dependencies --minimal-changes --patch-only'];
+    }
+
+    /**
+     * @param list<string> $packages
+     */
+    #[Test]
+    #[DataProvider('updateCommands')]
+    public function updateOptionsArePassedToComposer(array $packages, UpdateOptions $options, string $expected): void
+    {
+        $command = $this->createSubject(new CliResult(true, '', '', 0))->updatePackages($packages, true, $options)->command;
+
+        self::assertSame($expected . ' --no-interaction --no-ansi --dry-run', $command);
+    }
+
+    #[Test]
+    public function versionChangeMayUpdateDependencies(): void
+    {
+        $command = $this->createSubject(new CliResult(true, '', '', 0))->requirePackages(['a/b:^2.0'])->command;
+
+        self::assertStringStartsWith('composer require a/b:^2.0 --with-all-dependencies', $command);
     }
 
     #[Test]

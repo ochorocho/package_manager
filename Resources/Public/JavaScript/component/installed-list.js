@@ -9,6 +9,7 @@ import {
 } from '@ochorocho/package-manager/api/package-api.js';
 import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
 import { showPackageDetails } from '@ochorocho/package-manager/util/package-details-modal.js';
+import '@ochorocho/package-manager/component/security-audit.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { updateType } from '@ochorocho/package-manager/util/version.js';
@@ -40,6 +41,9 @@ export class InstalledList extends LitElement {
         updatesError: { type: String, state: true },
         filter: { type: String, state: true },
         updatesOnly: { type: Boolean, state: true },
+        selected: { type: Object, state: true },
+        patchOnly: { type: Boolean, state: true },
+        minimalChanges: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -52,6 +56,9 @@ export class InstalledList extends LitElement {
         this.updatesError = null;
         this.filter = '';
         this.updatesOnly = false;
+        this.selected = new Set();
+        this.patchOnly = false;
+        this.minimalChanges = false;
         this.busy = isBusy();
         this._onBusyChanged = () => {
             this.busy = isBusy();
@@ -107,12 +114,32 @@ export class InstalledList extends LitElement {
         }
     }
 
-    async handleUpdate(packageName) {
-        await runOperation('update', packageName);
+    /**
+     * @param packages package names, empty for all
+     */
+    async handleUpdate(packages) {
+        const options = { patchOnly: this.patchOnly, minimalChanges: this.minimalChanges };
+        let displayName = packages[0];
+        if (packages.length === 0) {
+            displayName = labels.get('operation.allPackages');
+        } else if (packages.length > 1) {
+            displayName = labels.get('operation.packages', [packages.length]);
+        }
+        if (await runOperation('update', packages, { displayName, options })) {
+            this.selected = new Set();
+        }
+    }
+
+    toggleSelection(packageName) {
+        const selected = new Set(this.selected);
+        if (!selected.delete(packageName)) {
+            selected.add(packageName);
+        }
+        this.selected = selected;
     }
 
     async handleRemove(packageName) {
-        await runOperation('remove', packageName);
+        await runOperation('remove', [packageName]);
     }
 
     render() {
@@ -128,6 +155,7 @@ export class InstalledList extends LitElement {
             && `${pkg.name} ${pkg.description}`.toLowerCase().includes(filter));
 
         return html`
+            <typo3-package-manager-security-audit></typo3-package-manager-security-audit>
             ${this.updatesError !== null ? renderError({
                 message: labels.get('installed.updates.error'),
                 detail: this.updatesError,
@@ -139,6 +167,7 @@ export class InstalledList extends LitElement {
                     ? html`<div class="card-body"><p class="mb-0">${labels.get('installed.empty')}</p></div>`
                     : html`
                         ${this.renderFilter()}
+                        ${this.renderUpdateActions()}
                         ${visible.length === 0
                             ? html`<div class="card-body"><p class="mb-0" role="status">${labels.get('installed.filter.empty')}</p></div>`
                             : this.renderTable(visible)}
@@ -162,6 +191,33 @@ export class InstalledList extends LitElement {
                         @change=${(e) => { this.updatesOnly = e.target.checked; }}>
                     <label class="form-check-label" for="pm-updates-only">${labels.get('installed.filter.updates', [updateCount])}</label>
                 </div>
+            </div>
+        `;
+    }
+
+    /**
+     * Other packages of the project can have updates too, so "Update all" is always available.
+     */
+    renderUpdateActions() {
+        const selected = [...this.selected].filter((name) => this.outdated[name] !== undefined);
+        const option = (id, property, label) => html`
+            <div class="form-check mb-0">
+                <input type="checkbox" class="form-check-input" id="${id}" .checked=${this[property]}
+                    ?disabled=${this.busy} @change=${(e) => { this[property] = e.target.checked; }}>
+                <label class="form-check-label" for="${id}">${label}</label>
+            </div>
+        `;
+        return html`
+            <div class="card-body mt-3 d-flex flex-wrap gap-3 align-items-center">
+                <div class="btn-group">
+                    <button type="button" class="btn btn-default" name="update-selected"
+                        ?disabled=${this.busy || selected.length === 0}
+                        @click=${() => this.handleUpdate(selected)}>${labels.get('update.selected', [selected.length])}</button>
+                    <button type="button" class="btn btn-default" name="update-all" ?disabled=${this.busy}
+                        @click=${() => this.handleUpdate([])}>${labels.get('update.all')}</button>
+                </div>
+                ${option('pm-patch-only', 'patchOnly', labels.get('update.patchOnly'))}
+                ${option('pm-minimal-changes', 'minimalChanges', labels.get('update.minimalChanges'))}
             </div>
         `;
     }
@@ -203,6 +259,7 @@ export class InstalledList extends LitElement {
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
+                            <th class="col-checkbox"><span class="visually-hidden">${labels.get('update.select.column')}</span></th>
                             <th>${labels.get('installed.column.package')}</th>
                             <th>${labels.get('installed.column.version')}</th>
                             <th>${labels.get('installed.column.description')}</th>
@@ -225,6 +282,16 @@ export class InstalledList extends LitElement {
         const disabled = this.busy;
         return html`
             <tr>
+                <td class="col-checkbox">
+                    ${hasUpdate ? html`
+                        <span class="form-check form-check-type-toggle">
+                            <input type="checkbox" class="form-check-input"
+                                aria-label="${labels.get('update.select', [pkg.name])}"
+                                .checked=${this.selected.has(pkg.name)} ?disabled=${disabled}
+                                @change=${() => this.toggleSelection(pkg.name)}>
+                        </span>
+                    ` : nothing}
+                </td>
                 <td>
                     <strong>${pkg.name}</strong>
                     ${pkg.isProtected ? html`
@@ -261,7 +328,7 @@ export class InstalledList extends LitElement {
                             <button type="button" class="btn btn-primary"
                                 title="${labels.get('installed.action.update.title', [latestVersion])}"
                                 aria-label="${labels.get('action.update.of', [pkg.name])}"
-                                @click=${() => this.handleUpdate(pkg.name)} ?disabled=${disabled}>
+                                @click=${() => this.handleUpdate([pkg.name])} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
                             </button>
                         ` : nothing}

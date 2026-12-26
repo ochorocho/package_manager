@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
@@ -36,9 +37,9 @@ final readonly class PackageOperationOrchestrator
 
     /**
      * @param 'require'|'update'|'remove' $kind
-     * @param list<string> $packages
+     * @param list<string> $packages Empty to update all packages
      */
-    public function execute(string $kind, array $packages, bool $dryRun): OperationResult
+    public function execute(string $kind, array $packages, bool $dryRun, UpdateOptions $updateOptions = new UpdateOptions()): OperationResult
     {
         if (!$dryRun) {
             // Finish all steps, even if the browser or proxy gives up waiting.
@@ -48,7 +49,7 @@ final readonly class PackageOperationOrchestrator
 
         $composerResult = match ($kind) {
             'require' => $this->composerService->requirePackages($packages, $dryRun),
-            'update' => $this->composerService->updatePackages($packages, $dryRun),
+            'update' => $this->composerService->updatePackages($packages, $dryRun, $updateOptions),
             'remove' => $this->composerService->removePackages($packages, $dryRun),
         };
 

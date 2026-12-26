@@ -17,6 +17,24 @@ return [
         'methods' => ['GET'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_audit' => [
+        'path' => '/package-manager/audit',
+        'target' => PackageManagerAjaxController::class . '::getAudit',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_dependents' => [
+        'path' => '/package-manager/dependents',
+        'target' => PackageManagerAjaxController::class . '::getDependents',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_blockers' => [
+        'path' => '/package-manager/blockers',
+        'target' => PackageManagerAjaxController::class . '::getBlockers',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_search' => [
         'path' => '/package-manager/search',
         'target' => PackageManagerAjaxController::class . '::searchPackages',

@@ -159,20 +159,20 @@ export class SearchPanel extends LitElement {
             suggestData = await fetchSuggestions(packageName);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
-            await runOperation('require', packageName);
+            await runOperation('require', [packageName]);
             return;
         }
         const hasSuggestions =
             suggestData?.status === 'ok' && Object.keys(suggestData.suggestions || {}).length > 0;
         if (!hasSuggestions) {
-            await runOperation('require', packageName);
+            await runOperation('require', [packageName]);
             return;
         }
         this.openSuggestionsModal(packageName, suggestData.suggestions);
     }
 
     async handleUpdate(packageName) {
-        await runOperation('update', packageName);
+        await runOperation('update', [packageName]);
     }
 
     openSuggestionsModal(packageName, suggestions) {
@@ -217,7 +217,11 @@ export class SearchPanel extends LitElement {
                         const checked = root.querySelectorAll('.suggestion-checkbox:checked');
                         const selected = Array.from(checked).map((cb) => cb.value);
                         modal.hideModal();
-                        await runOperation('require', packageName, selected);
+                        await runOperation('require', [packageName, ...selected], {
+                            displayName: selected.length > 0
+                                ? labels.get('operation.suggested', [packageName, selected.length])
+                                : packageName,
+                        });
                     },
                 },
             ],

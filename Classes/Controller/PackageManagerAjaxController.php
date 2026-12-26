@@ -8,6 +8,8 @@ use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Dto\PackageName;
+use Ochorocho\PackageManager\Dto\UpdateOptions;
+use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
@@ -16,6 +18,7 @@ use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
@@ -53,6 +56,7 @@ class PackageManagerAjaxController
         private readonly ComposerOutputParser $outputParser,
         private readonly OperationLock $operationLock,
         private readonly Labels $labels,
+        private readonly DependencyService $dependencyService,
     ) {}
 
     /**
@@ -99,6 +103,56 @@ class PackageManagerAjaxController
         return $this->respond(fn(): JsonResponse => new JsonResponse([
             'status' => 'ok',
             'outdated' => $this->composerService->getOutdatedPackagesCached($force),
+        ]));
+    }
+
+    /**
+     * Return known security problems and abandoned packages. Pass `?force=1` to bypass the cache.
+     */
+    public function getAudit(ServerRequestInterface $request): ResponseInterface
+    {
+        $force = RequestInput::fromQuery($request)->getBool('force');
+
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            ...$this->composerService->getAuditCached($force),
+        ]));
+    }
+
+    /**
+     * Return the packages that need the given one
+     */
+    public function getDependents(ServerRequestInterface $request): ResponseInterface
+    {
+        $package = RequestInput::fromQuery($request)->getString('package');
+        if (!PackageName::isValid($package)) {
+            return $this->invalidPackageNameResponse();
+        }
+
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            'dependents' => $this->dependencyService->getDependents($package),
+        ]));
+    }
+
+    /**
+     * Return the packages that prevent a version of the given one
+     */
+    public function getBlockers(ServerRequestInterface $request): ResponseInterface
+    {
+        $input = RequestInput::fromQuery($request);
+        $package = $input->getString('package');
+        $version = $input->getString('version');
+        if (!PackageName::isValid($package)) {
+            return $this->invalidPackageNameResponse();
+        }
+        if (!VersionConstraint::isValid($version)) {
+            return $this->errorResponse($this->labels->get('error.version'), 400);
+        }
+
+        return $this->respond(fn(): JsonResponse => new JsonResponse([
+            'status' => 'ok',
+            ...$this->dependencyService->getBlockers($package, $version),
         ]));
     }
 
@@ -219,12 +273,21 @@ class PackageManagerAjaxController
         $packages = $input->getStringList('packages');
         $dryRun = $input->getBool('dryRun', true);
 
-        if ($packages === []) {
+        // An empty list must be on purpose, as it updates everything.
+        $updateAll = $kind === 'update' && $input->getBool('all');
+
+        if ($updateAll) {
+            $packages = [];
+        } elseif ($packages === []) {
             return $this->errorResponse($this->labels->get('error.packageRequired'), 400);
         }
         foreach ($packages as $package) {
-            if (!PackageName::isValid($package)) {
+            [$name, $constraint] = [...explode(':', $package, 2), null];
+            if (!PackageName::isValid($name) || ($constraint !== null && $kind !== 'require')) {
                 return $this->invalidPackageNameResponse();
+            }
+            if ($constraint !== null && !VersionConstraint::isValid($constraint)) {
+                return $this->errorResponse($this->labels->get('error.version'), 400);
             }
             if ($kind === 'remove' && $this->protectionService->isProtected($package)) {
                 return $this->errorResponse($this->labels->get('error.protected', $package), 403);
@@ -234,8 +297,10 @@ class PackageManagerAjaxController
             return $this->errorResponse($this->labels->get('error.confirmationRequired'), 400);
         }
 
+        $options = new UpdateOptions($input->getBool('patchOnly'), $input->getBool('minimalChanges'));
+
         return $this->respond(fn(): JsonResponse => $this->operationResponse(
-            $this->operationLock->run(fn(): OperationResult => $this->operationOrchestrator->execute($kind, $packages, $dryRun))
+            $this->operationLock->run(fn(): OperationResult => $this->operationOrchestrator->execute($kind, $packages, $dryRun, $options))
         ));
     }
 

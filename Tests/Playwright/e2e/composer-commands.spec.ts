@@ -1,0 +1,110 @@
+import { test, expect } from '../fixtures/setup-fixtures';
+
+/**
+ * Audit, updates of several packages, versions and dependencies. Nothing is
+ * changed: operations stop at the dry run.
+ */
+test.describe('Package Manager Composer commands', () => {
+    test('Security problems are listed and can be updated', async ({ backend, page }) => {
+        await page.route(/package-manager\/audit/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                advisories: [{
+                    package: 'vendor/insecure', title: 'Cross-site scripting', cve: 'CVE-2026-0001',
+                    severity: 'high', affectedVersions: '<2.0', link: 'https://example.com/advisory',
+                }],
+                abandoned: { 'vendor/old': 'vendor/new' },
+            }),
+        }));
+        await backend.openPackageManager();
+        const audit = backend.contentFrame.locator('typo3-package-manager-security-audit');
+
+        await expect(audit).toContainText('1 known security problem');
+        await expect(audit).toContainText('high · CVE-2026-0001 · Cross-site scripting');
+        await expect(audit).toContainText('vendor/old (use vendor/new instead)');
+        await expect(audit.getByRole('button', { name: 'Update vendor/insecure' })).toBeEnabled();
+    });
+
+    test('The real audit has a result', async ({ backend }) => {
+        await backend.openPackageManager();
+        const audit = backend.contentFrame.locator('typo3-package-manager-security-audit');
+
+        await expect(audit).toContainText(/No known security problems|known security problem/, { timeout: 60000 });
+    });
+
+    test('All packages can be updated to patch versions only', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByLabel('Only patch versions').check();
+        await frame.getByRole('button', { name: 'Update all' }).click();
+
+        const modal = backend.modal.locator;
+        await expect(modal.locator('code')).toContainText('composer update --patch-only --no-interaction', { timeout: 80000 });
+        await expect(modal.getByRole('alert')).toHaveCount(0);
+        await modal.locator('button[name="cancel"]').click();
+        await expect(frame.getByRole('button', { name: 'Update all' })).toBeEnabled();
+    });
+
+    test('Selected packages are updated together', async ({ backend, page }) => {
+        await page.route(/package-manager\/outdated/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                outdated: {
+                    'typo3/cms-core': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update' },
+                    'typo3/cms-backend': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update' },
+                },
+            }),
+        }));
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await expect(frame.locator('button[name="update-selected"]')).toBeDisabled();
+        await frame.getByLabel('Select typo3/cms-core for the update').check();
+        await frame.getByLabel('Select typo3/cms-backend for the update').check();
+        await frame.getByRole('button', { name: 'Update selected (2)' }).click();
+
+        const command = backend.modal.locator.locator('code');
+        await expect(command).toContainText('typo3/cms-core', { timeout: 80000 });
+        await expect(command).toContainText('typo3/cms-backend');
+    });
+
+    test('Package details explain dependencies and preview another version', async ({ backend }) => {
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('button', { name: 'Show details of b13/container' }).click();
+        const modal = backend.modal.locator;
+        await expect(modal.getByText(/Your project/).first()).toBeVisible({ timeout: 60000 });
+
+        await modal.getByRole('button', { name: 'Check', exact: true }).click();
+        await expect(modal.locator('#pm-version-error')).toBeVisible();
+
+        await modal.getByLabel('Version', { exact: true }).fill('4.1.4');
+        await modal.getByRole('button', { name: 'Check', exact: true }).click();
+        await expect(modal.getByText('These requirements prevent this version:')).toBeVisible({ timeout: 60000 });
+
+        await modal.getByRole('button', { name: 'Preview installation' }).click();
+        await expect(modal.locator('code')).toContainText('composer require b13/container:4.1.4', { timeout: 80000 });
+        await expect(modal.locator('tbody tr', { hasText: 'b13/container' })).toContainText('4.1.4');
+        await modal.locator('button[name="cancel"]').click();
+        await expect(modal).toBeHidden();
+    });
+
+    test('Removal names the packages that still need it', async ({ backend, page }) => {
+        await page.route(/package-manager\/dependents/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                dependents: [
+                    { package: 'root', version: 'dev-main', relation: 'requires', target: 'b13/container', constraint: '^3', isProject: true },
+                    { package: 'vendor/theme', version: '1.0', relation: 'requires', target: 'b13/container', constraint: '^3', isProject: false },
+                ],
+            }),
+        }));
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('button', { name: 'Remove b13/container' }).click();
+
+        const warning = backend.modal.locator.locator('.callout-warning');
+        await expect(warning).toContainText('vendor/theme 1.0', { timeout: 80000 });
+        await expect(warning).not.toContainText('Your project');
+    });
+});
