@@ -8,6 +8,7 @@ use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\OperationOptions;
+use Ochorocho\PackageManager\Dto\WebLink;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -199,7 +200,11 @@ class ComposerService
      */
     public function getPackageInfo(string $packageName): array
     {
-        return $this->runComposerJson(['show', $packageName]);
+        $info = $this->runComposerJson(['show', $packageName]);
+        $info['homepage'] = WebLink::sanitize($info['homepage'] ?? null);
+        $info['support'] = array_map(WebLink::sanitize(...), (array)($info['support'] ?? []));
+
+        return $info;
     }
 
     /**
@@ -252,15 +257,13 @@ class ComposerService
         $advisories = [];
         foreach ($data['advisories'] as $package => $packageAdvisories) {
             foreach ($packageAdvisories as $advisory) {
-                $link = (string)($advisory['link'] ?? '');
                 $advisories[] = [
                     'package' => (string)$package,
                     'title' => (string)($advisory['title'] ?? ''),
                     'cve' => (string)($advisory['cve'] ?? ''),
                     'severity' => (string)($advisory['severity'] ?? ''),
                     'affectedVersions' => (string)($advisory['affectedVersions'] ?? ''),
-                    // Comes from the repository, so don't trust the scheme.
-                    'link' => preg_match('#^https?://#i', $link) === 1 ? $link : '',
+                    'link' => WebLink::sanitize($advisory['link'] ?? null),
                 ];
             }
         }

@@ -75,11 +75,11 @@ export async function showPackageDetails(packageName) {
                 ` : nothing}
                 ${info.homepage ? html`
                     <dt class="col-sm-4">${labels.get('packageDetails.homepage')}</dt>
-                    <dd class="col-sm-8"><a href="${info.homepage}" target="_blank" rel="noopener">${info.homepage}</a></dd>
+                    <dd class="col-sm-8"><a href="${info.homepage}" target="_blank" rel="noopener noreferrer">${info.homepage}</a></dd>
                 ` : nothing}
                 ${info.support?.source ? html`
                     <dt class="col-sm-4">${labels.get('packageDetails.source')}</dt>
-                    <dd class="col-sm-8"><a href="${info.support.source}" target="_blank" rel="noopener">${info.support.source}</a></dd>
+                    <dd class="col-sm-8"><a href="${info.support.source}" target="_blank" rel="noopener noreferrer">${info.support.source}</a></dd>
                 ` : nothing}
                 ${info.path ? html`
                     <dt class="col-sm-4">${labels.get('packageDetails.path')}</dt>
