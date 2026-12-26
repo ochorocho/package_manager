@@ -3,14 +3,16 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import '@ochorocho/package-manager/component/composer-diagnosis.js';
+import '@ochorocho/package-manager/component/composer-maintenance.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
  * `<typo3-package-manager-composer-info>`
  *
- * Read-only panel showing composer binary info, diagnostics, the platform
- * package list and the protected-packages list. Loads its own data on
+ * Panel showing composer binary info, diagnostics, maintenance actions, the
+ * platform package list and the protected-packages list. Loads its own data on
  * connect — the shell only has to drop this element into the DOM when
  * the user activates the Composer Info tab.
  */
@@ -74,6 +76,10 @@ export class ComposerInfoPanel extends LitElement {
                     ${this.renderBinaryCard(info, binary)}
                     ${info.diagnostics ? this.renderDiagnosticsCard(info.diagnostics) : nothing}
                 </div>
+                ${info.diagnostics ? html`
+                    <typo3-package-manager-composer-maintenance></typo3-package-manager-composer-maintenance>
+                    <typo3-package-manager-composer-diagnosis></typo3-package-manager-composer-diagnosis>
+                ` : nothing}
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
                 ${this.renderDryRunCallout()}
             </div>
@@ -193,6 +199,8 @@ export class ComposerInfoPanel extends LitElement {
                                     </span>
                                 ` : nothing}
                             </dd>
+                            <dt class="col-sm-5">${labels.get('requirements.title')}</dt>
+                            <dd class="col-sm-7">${this.renderRequirements(diag.unmetRequirements)}</dd>
                         </dl>
                         ${diag.platform && Object.keys(diag.platform).length > 0 ? html`
                             <h3 class="h5 mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
@@ -210,6 +218,23 @@ export class ComposerInfoPanel extends LitElement {
                 </div>
             </div>
         `;
+    }
+
+    /**
+     * @param unmet null if the check failed
+     */
+    renderRequirements(unmet) {
+        if (!unmet) {
+            return html`<span class="badge badge-warning">${labels.get('requirements.unknown')}</span>`;
+        }
+        if (unmet.length === 0) {
+            return html`<span class="badge badge-success">${labels.get('requirements.met')}</span>`;
+        }
+        return html`<ul class="list-unstyled mb-0">${unmet.map(({ name, version, isMissing, source, constraint }) => html`
+            <li class="text-danger">${isMissing
+                ? labels.get('requirements.missing', [name, source, constraint])
+                : labels.get('requirements.failed', [name, version, source, constraint])}</li>
+        `)}</ul>`;
     }
 
     renderProtectedPackagesCard(protectedPackages) {

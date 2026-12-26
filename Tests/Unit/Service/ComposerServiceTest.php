@@ -6,7 +6,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerService;
@@ -85,14 +85,14 @@ final class ComposerServiceTest extends UnitTestCase
     }
 
     /**
-     * @return iterable<string, array{list<string>, UpdateOptions, string}>
+     * @return iterable<string, array{list<string>, OperationOptions, string}>
      */
     public static function updateCommands(): iterable
     {
-        yield 'all' => [[], new UpdateOptions(), 'composer update'];
-        yield 'all, patches only' => [[], new UpdateOptions(patchOnly: true), 'composer update --patch-only'];
-        yield 'all, minimal changes would update nothing' => [[], new UpdateOptions(minimalChanges: true), 'composer update'];
-        yield 'selected' => [['a/b', 'c/d'], new UpdateOptions(true, true), 'composer update a/b c/d --with-all-dependencies --minimal-changes --patch-only'];
+        yield 'all' => [[], new OperationOptions(), 'composer update'];
+        yield 'all, patches only' => [[], new OperationOptions(patchOnly: true), 'composer update --patch-only'];
+        yield 'all, minimal changes would update nothing' => [[], new OperationOptions(minimalChanges: true), 'composer update'];
+        yield 'selected' => [['a/b', 'c/d'], new OperationOptions(true, true), 'composer update a/b c/d --with-all-dependencies --minimal-changes --patch-only'];
     }
 
     /**
@@ -100,7 +100,7 @@ final class ComposerServiceTest extends UnitTestCase
      */
     #[Test]
     #[DataProvider('updateCommands')]
-    public function updateOptionsArePassedToComposer(array $packages, UpdateOptions $options, string $expected): void
+    public function optionsArePassedToComposer(array $packages, OperationOptions $options, string $expected): void
     {
         $command = $this->createSubject(new CliResult(true, '', '', 0))->updatePackages($packages, true, $options)->command;
 
@@ -130,10 +130,92 @@ final class ComposerServiceTest extends UnitTestCase
     #[TestWith([1, 'The command was stopped after 120 seconds.', false])]
     public function onlyLockFileProblemsMakeTheLockFileOutdated(int $exitCode, string $errorOutput, bool $expected): void
     {
-        $projectPath = Environment::getVarPath() . '/tests/project';
-        @mkdir($projectPath, 0777, true);
-        touch($projectPath . '/composer.lock');
+        $this->createProject(['composer.lock' => '']);
+
+        $diagnostics = $this->createSubject(new CliResult($exitCode === 0, '', $errorOutput, $exitCode))->getComposerDiagnostics();
+
+        self::assertSame($expected, $diagnostics['lockFresh']);
+    }
+
+    #[Test]
+    public function platformPackagesAreListed(): void
+    {
+        $json = '{"platform":[{"name":"php","version":"8.3.37"},{"name":"ext-curl","version":"8.3.37"}]}';
+
+        self::assertSame(
+            ['php' => '8.3.37', 'ext-curl' => '8.3.37'],
+            $this->createSubject(new CliResult(true, $json, '', 0))->getComposerDiagnostics()['platform']
+        );
+    }
+
+    /**
+     * @return iterable<string, array{'requirePackages'|'removePackages', list<string>, OperationOptions, string}>
+     */
+    public static function developmentCommands(): iterable
+    {
+        $none = new OperationOptions();
+        yield 'other version stays in require-dev' => ['requirePackages', ['Dev/tool:^2'], $none, 'require Dev/tool:^2 --dev --with-all-dependencies'];
+        yield 'new package' => ['requirePackages', ['a/new'], $none, 'require a/new'];
+        yield 'new package for development' => ['requirePackages', ['a/new'], new OperationOptions(dev: true), 'require a/new --dev'];
+        yield 'remove from require-dev' => ['removePackages', ['dev/tool'], $none, 'remove dev/tool --dev'];
+        yield 'remove from require' => ['removePackages', ['a/b'], $none, 'remove a/b'];
+    }
+
+    /**
+     * @param list<string> $packages
+     */
+    #[Test]
+    #[DataProvider('developmentCommands')]
+    public function developmentPackagesUseTheirSection(string $method, array $packages, OperationOptions $options, string $expected): void
+    {
+        $this->createProject(['composer.json' => '{"require":{"a/b":"^1"},"require-dev":{"dev/tool":"^1"}}']);
+        $subject = $this->createSubject(new CliResult(true, '', '', 0));
+
+        $result = $method === 'requirePackages'
+            ? $subject->requirePackages($packages, true, $options)
+            : $subject->removePackages($packages, true);
+
+        self::assertSame('composer ' . $expected . ' --no-interaction --no-ansi --dry-run', $result->command);
+    }
+
+    #[Test]
+    public function projectWithoutDevelopmentPackagesStaysWithoutThem(): void
+    {
+        $this->createProject(['vendor/composer/installed.json' => '{"packages":[],"dev":false}']);
+        $subject = $this->createSubject(new CliResult(true, '', '', 0));
+
+        self::assertSame(
+            [
+                'composer install --no-dev --no-interaction --no-ansi --dry-run',
+                'composer update --no-dev --no-interaction --no-ansi --dry-run',
+                'composer require a/b --update-no-dev --no-interaction --no-ansi --dry-run',
+                'composer remove a/b --update-no-dev --no-interaction --no-ansi --dry-run',
+                'composer reinstall a/b --no-interaction --no-ansi',
+            ],
+            [
+                $subject->installFromLock()->command,
+                $subject->updatePackages([])->command,
+                $subject->requirePackages(['a/b'])->command,
+                $subject->removePackages(['a/b'])->command,
+                $subject->reinstallPackages(['a/b'])->command,
+            ]
+        );
+    }
+
+    /**
+     * @param array<string, string> $files Path => content
+     */
+    private function createProject(array $files): void
+    {
+        $projectPath = Environment::getVarPath() . '/tests/project-' . bin2hex(random_bytes(4));
         $this->testFilesToDelete[] = $projectPath;
+        foreach ($files as $path => $content) {
+            $folder = dirname($projectPath . '/' . $path);
+            if (!is_dir($folder)) {
+                mkdir($folder, 0777, true);
+            }
+            file_put_contents($projectPath . '/' . $path, $content);
+        }
         Environment::initialize(
             Environment::getContext(),
             true,
@@ -145,10 +227,6 @@ final class ComposerServiceTest extends UnitTestCase
             Environment::getCurrentScript(),
             'UNIX'
         );
-
-        $diagnostics = $this->createSubject(new CliResult($exitCode === 0, '', $errorOutput, $exitCode))->getComposerDiagnostics();
-
-        self::assertSame($expected, $diagnostics['lockFresh']);
     }
 
     private function createSubject(CliResult $result, ?FrontendInterface $cache = null): ComposerService

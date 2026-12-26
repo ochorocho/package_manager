@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 
@@ -27,7 +27,7 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
  */
 final readonly class PackageOperationOrchestrator
 {
-    private const EXTENSION_SETUP_KINDS = ['require', 'update'];
+    private const EXTENSION_SETUP_KINDS = ['require', 'update', 'install'];
 
     public function __construct(
         private ComposerService $composerService,
@@ -36,25 +36,30 @@ final readonly class PackageOperationOrchestrator
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache' $kind
      * @param list<string> $packages Empty to update all packages
      */
-    public function execute(string $kind, array $packages, bool $dryRun, UpdateOptions $updateOptions = new UpdateOptions()): OperationResult
+    public function execute(string $kind, array $packages, bool $dryRun, OperationOptions $options = new OperationOptions()): OperationResult
     {
         // Only php-cgi has a limit here, see BackgroundOperationService.
         set_time_limit(0);
 
         $composerResult = match ($kind) {
-            'require' => $this->composerService->requirePackages($packages, $dryRun),
-            'update' => $this->composerService->updatePackages($packages, $dryRun, $updateOptions),
+            'require' => $this->composerService->requirePackages($packages, $dryRun, $options),
+            'update' => $this->composerService->updatePackages($packages, $dryRun, $options),
             'remove' => $this->composerService->removePackages($packages, $dryRun),
+            'install' => $this->composerService->installFromLock($dryRun),
+            'reinstall' => $this->composerService->reinstallPackages($packages),
+            'dump-autoload' => $this->composerService->dumpAutoload(),
+            'clear-cache' => $this->composerService->clearComposerCache(),
         };
 
         $output = $composerResult->output;
         $extensionSetup = null;
         $cacheFlush = null;
 
-        if ($composerResult->success && !$dryRun) {
+        // Composer's own cache does not affect TYPO3.
+        if ($composerResult->success && !$dryRun && $kind !== 'clear-cache') {
             // Whatever the kind, composer.lock has likely changed and the
             // cached `composer outdated` snapshot is stale.
             $this->cache->flushByTag(ComposerService::CACHE_TAG_OUTDATED);

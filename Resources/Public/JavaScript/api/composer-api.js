@@ -10,6 +10,11 @@ export async function fetchComposerInfo() {
     return response.resolve();
 }
 
+export async function fetchDiagnosis() {
+    const response = await new AjaxRequest(url('diagnose')).get();
+    return response.resolve();
+}
+
 export async function fetchDependencyTree() {
     const response = await new AjaxRequest(url('dependency_tree')).get();
     return response.resolve();

@@ -7,7 +7,7 @@ namespace Ochorocho\PackageManager\Service;
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
 use Ochorocho\PackageManager\Dto\ComposerResult;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -103,8 +103,8 @@ class ComposerService
 
         if ($cliResult->success) {
             $data = json_decode(trim($cliResult->output), true);
-            if (is_array($data) && isset($data['installed'])) {
-                foreach ($data['installed'] as $pkg) {
+            if (is_array($data)) {
+                foreach ($data['platform'] ?? [] as $pkg) {
                     $name = $pkg['name'] ?? '';
                     $version = $pkg['version'] ?? '';
                     if ($name !== '') {
@@ -153,21 +153,7 @@ class ComposerService
      */
     public function getInstalledPackages(): array
     {
-        $installedJsonPath = Environment::getProjectPath() . '/vendor/composer/installed.json';
-
-        if (!file_exists($installedJsonPath)) {
-            return [];
-        }
-
-        $content = file_get_contents($installedJsonPath);
-        if ($content === false) {
-            return [];
-        }
-
-        $data = json_decode($content, true);
-        if (!is_array($data)) {
-            return [];
-        }
+        $data = $this->readProjectFile('vendor/composer/installed.json');
 
         // installed.json can have packages at root level or under 'packages' key
         $packageList = $data['packages'] ?? $data;
@@ -425,9 +411,13 @@ class ComposerService
      * @param list<string> $packages Package names, optionally with a version: "vendor/name:^1.0"
      * @param bool $dryRun When true, only simulates the operation
      */
-    public function requirePackages(array $packages, bool $dryRun = true): ComposerResult
+    public function requirePackages(array $packages, bool $dryRun = true, OperationOptions $options = new OperationOptions()): ComposerResult
     {
         $arguments = ['require', ...$packages];
+        // Without the option Composer moves a package from "require-dev" to "require".
+        if ($options->dev || $this->areDevelopmentPackages($packages)) {
+            $arguments[] = '--dev';
+        }
         if (str_contains(implode(' ', $packages), ':')) {
             // Another version of an installed package mostly needs other versions of its dependencies.
             $arguments[] = '--with-all-dependencies';
@@ -444,7 +434,7 @@ class ComposerService
      *
      * @param list<string> $packageNames
      */
-    public function updatePackages(array $packageNames, bool $dryRun = true, UpdateOptions $options = new UpdateOptions()): ComposerResult
+    public function updatePackages(array $packageNames, bool $dryRun = true, OperationOptions $options = new OperationOptions()): ComposerResult
     {
         $arguments = ['update', ...$packageNames];
         if ($packageNames !== []) {
@@ -465,11 +455,88 @@ class ComposerService
      */
     public function removePackages(array $packageNames, bool $dryRun = true): ComposerResult
     {
-        return $this->executeComposerCommand(['remove', ...$packageNames], $dryRun);
+        $arguments = ['remove', ...$packageNames];
+        // Without the option Composer keeps the package and still reports success.
+        if ($this->areDevelopmentPackages($packageNames)) {
+            $arguments[] = '--dev';
+        }
+        return $this->executeComposerCommand($arguments, $dryRun);
     }
 
     /**
-     * Execute a composer mutation command (require/update/remove) with the
+     * Restore the packages in the versions of composer.lock
+     */
+    public function installFromLock(bool $dryRun = true): ComposerResult
+    {
+        return $this->executeComposerCommand(['install'], $dryRun);
+    }
+
+    /**
+     * Download packages again. Composer has no dry run for it.
+     *
+     * @param list<string> $packageNames
+     */
+    public function reinstallPackages(array $packageNames): ComposerResult
+    {
+        return $this->executeComposerCommand(['reinstall', ...$packageNames], false);
+    }
+
+    public function dumpAutoload(): ComposerResult
+    {
+        return $this->executeComposerCommand(['dump-autoload'], false);
+    }
+
+    /**
+     * Clear the downloads of Composer, not the cache of this module
+     */
+    public function clearComposerCache(): ComposerResult
+    {
+        return $this->executeComposerCommand(['clear-cache'], false);
+    }
+
+    /**
+     * @param list<string> $packages Package names, optionally with a version
+     */
+    private function areDevelopmentPackages(array $packages): bool
+    {
+        $development = array_map(strtolower(...), array_keys((array)($this->readProjectFile('composer.json')['require-dev'] ?? [])));
+        $names = array_map(static fn(string $package): string => strtolower(explode(':', $package, 2)[0]), $packages);
+
+        return $names !== [] && array_diff($names, $development) === [];
+    }
+
+    /**
+     * Composer installs development packages by default, even if the project
+     * was installed without them, as usual on production servers.
+     *
+     * @return list<string>
+     */
+    private function getNoDevOption(string $command): array
+    {
+        $option = match ($command) {
+            'install', 'update' => '--no-dev',
+            'require', 'remove' => '--update-no-dev',
+            default => null,
+        };
+        $isInstalledWithoutDev = ($this->readProjectFile('vendor/composer/installed.json')['dev'] ?? true) === false;
+
+        return $option !== null && $isInstalledWithoutDev ? [$option] : [];
+    }
+
+    /**
+     * @return array<mixed> Empty if the file is missing or invalid
+     */
+    private function readProjectFile(string $path): array
+    {
+        $path = Environment::getProjectPath() . '/' . $path;
+        $content = is_file($path) ? file_get_contents($path) : false;
+        $data = $content === false ? null : json_decode($content, true);
+
+        return is_array($data) ? $data : [];
+    }
+
+    /**
+     * Execute a composer command that changes something with the
      * standard non-interactive flags. Centralizes the symfony/process boilerplate
      * and the display-command formatting so the public API methods stay tiny.
      *
@@ -477,6 +544,7 @@ class ComposerService
      */
     private function executeComposerCommand(array $args, bool $dryRun): ComposerResult
     {
+        $args = [...$args, ...$this->getNoDevOption($args[0])];
         $args[] = '--no-interaction';
         $args[] = '--no-ansi';
         if ($dryRun) {

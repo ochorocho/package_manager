@@ -12,7 +12,7 @@ function renderProgress(message) {
 }
 
 /**
- * Render "Why is it installed?" and "Install another version" into the
+ * Render "Why is it installed?", "Install another version" and "Repair" into the
  * details modal. Uses lit's `render()`, see form-modal.js for the reason.
  *
  * @param modal       the modal element
@@ -28,7 +28,16 @@ export function mountPackageTools({ modal, mountPoint, packageName, versions }) 
         ${renderWhy()}
         <h2 class="h5 mt-4 mb-2">${labels.get('version.title')}</h2>
         ${renderVersionForm()}
+        <h2 class="h5 mt-4 mb-2">${labels.get('repair.title')}</h2>
+        <button type="button" class="btn btn-default" name="reinstall" aria-describedby="pm-repair-hint"
+            @click=${() => runAfterClose('reinstall', packageName)}>${labels.get('repair.button')}</button>
+        <div class="form-text" id="pm-repair-hint">${labels.get('repair.hint')}</div>
     `, mountPoint);
+
+    const runAfterClose = (kind, name) => {
+        modal.addEventListener('typo3-modal-hidden', () => runOperation(kind, [name]), { once: true });
+        modal.hideModal();
+    };
 
     const loadDependents = async () => {
         state.dependents = null;
@@ -88,8 +97,7 @@ export function mountPackageTools({ modal, mountPoint, packageName, versions }) 
         event.preventDefault();
         const version = readVersion();
         if (version) {
-            modal.addEventListener('typo3-modal-hidden', () => runOperation('require', [`${packageName}:${version}`]), { once: true });
-            modal.hideModal();
+            runAfterClose('require', `${packageName}:${version}`);
         }
     };
 

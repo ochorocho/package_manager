@@ -91,7 +91,7 @@
             <trans-unit id="composerInfo.protected.title"><source>Protected Packages</source></trans-unit>
             <trans-unit id="composerInfo.protected.subtitle"><source>Cannot be removed to protect system stability</source></trans-unit>
             <trans-unit id="composerInfo.callout.title"><source>Better safe than sorry</source></trans-unit>
-            <trans-unit id="composerInfo.callout.body"><source>All package operations run a dry-run first to preview changes before execution. Review the preview carefully before confirming any operation.</source></trans-unit>
+            <trans-unit id="composerInfo.callout.body"><source>Installing, updating, removing and restoring packages shows a preview first. Review it carefully before you confirm. Composer has no preview for the other operations, so they only ask for a confirmation.</source></trans-unit>
             <trans-unit id="composerInfo.load.error"><source>Failed to load composer info</source></trans-unit>
 
             <!-- Dependency Tree tab -->
@@ -357,6 +357,43 @@
             <trans-unit id="operation.progress.dryRun"><source>%s: %s. Checking what would change.</source></trans-unit>
             <trans-unit id="operation.progress.connection"><source>The server does not answer at the moment. The operation continues, trying again...</source></trans-unit>
             <trans-unit id="operation.progress.lost"><source>The server has not answered for several minutes. The operation may still be running. Reload the page to see its result.</source></trans-unit>
+
+            <!-- Maintenance and diagnosis -->
+            <trans-unit id="error.unknownOperation"><source>Unknown operation.</source></trans-unit>
+            <trans-unit id="action.install"><source>Restore</source></trans-unit>
+            <trans-unit id="action.reinstall"><source>Reinstall</source></trans-unit>
+            <trans-unit id="action.dump-autoload"><source>Rebuild autoloader</source></trans-unit>
+            <trans-unit id="action.clear-cache"><source>Clear Composer cache</source></trans-unit>
+            <trans-unit id="operation.project"><source>this project</source></trans-unit>
+            <trans-unit id="operation.confirm.title"><source>%s: %s</source></trans-unit>
+            <trans-unit id="operation.confirm.reinstall"><source>Composer deletes the package and installs the same version again. Changes made to its files are lost.</source></trans-unit>
+            <trans-unit id="operation.confirm.dump-autoload"><source>Composer writes the files again that tell PHP where to find classes. Packages stay unchanged.</source></trans-unit>
+            <trans-unit id="operation.confirm.clear-cache"><source>Composer deletes its downloaded files. The next operations take longer, because packages are downloaded again. Packages stay unchanged.</source></trans-unit>
+            <trans-unit id="maintenance.title"><source>Maintenance</source></trans-unit>
+            <trans-unit id="maintenance.install.button"><source>Restore packages</source></trans-unit>
+            <trans-unit id="maintenance.install.description"><source>Installs the exact versions from composer.lock, for example after that file was replaced. Shows a preview first.</source></trans-unit>
+            <trans-unit id="maintenance.dump-autoload.button"><source>Rebuild autoloader</source></trans-unit>
+            <trans-unit id="maintenance.dump-autoload.description"><source>Helps if PHP does not find a class although its package is installed.</source></trans-unit>
+            <trans-unit id="maintenance.clear-cache.button"><source>Clear Composer cache</source></trans-unit>
+            <trans-unit id="maintenance.clear-cache.description"><source>Deletes the files that Composer downloaded, for example if one of them is damaged.</source></trans-unit>
+            <trans-unit id="repair.title"><source>Repair</source></trans-unit>
+            <trans-unit id="repair.hint"><source>Installs the same version again if files of the package are missing or were changed.</source></trans-unit>
+            <trans-unit id="repair.button"><source>Reinstall package</source></trans-unit>
+            <trans-unit id="requirements.title"><source>Platform requirements</source></trans-unit>
+            <trans-unit id="requirements.met"><source>All met</source></trans-unit>
+            <trans-unit id="requirements.unknown"><source>Could not be checked</source></trans-unit>
+            <trans-unit id="requirements.missing"><source>%s is missing, %s requires %s</source></trans-unit>
+            <trans-unit id="requirements.failed"><source>%s has version %s, %s requires %s</source></trans-unit>
+            <trans-unit id="diagnosis.title"><source>Composer diagnosis</source></trans-unit>
+            <trans-unit id="diagnosis.description"><source>Checks the settings of Composer and its connection to the package servers.</source></trans-unit>
+            <trans-unit id="diagnosis.button"><source>Run diagnosis</source></trans-unit>
+            <trans-unit id="diagnosis.running"><source>Checking, this can take a moment...</source></trans-unit>
+            <trans-unit id="diagnosis.error"><source>The diagnosis failed</source></trans-unit>
+            <trans-unit id="diagnosis.passed"><source>%s of %s checks passed</source></trans-unit>
+            <trans-unit id="diagnosis.warning"><source>Warning</source></trans-unit>
+            <trans-unit id="diagnosis.failed"><source>Failed</source></trans-unit>
+            <trans-unit id="diagnosis.output"><source>Show all output</source></trans-unit>
+            <trans-unit id="search.dev"><source>Install for development only (require-dev)</source></trans-unit>
         </body>
     </file>
 </xliff>

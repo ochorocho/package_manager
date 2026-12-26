@@ -6,6 +6,7 @@ import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
     joinOutput,
+    showConfirmModal,
     showDryRunModal,
     showOperationErrorModal,
 } from '@ochorocho/package-manager/util/operation-modal.js';
@@ -19,6 +20,11 @@ import {
 const BUSY_ATTR = 'data-package-manager-busy';
 
 const SHOWN_KEY = 'package-manager.shown-operation';
+/**
+ * Composer can't preview these, so they only need a confirmation.
+ */
+const KINDS_WITHOUT_DRY_RUN = ['reinstall', 'dump-autoload', 'clear-cache'];
+
 const POLL_INTERVAL_MS = 1000;
 /**
  * The backend may not answer while Composer replaces its files.
@@ -41,9 +47,9 @@ export function isBusy() {
 /**
  * What the texts call the packages of an operation.
  */
-function describePackages(packages) {
+function describePackages(kind, packages) {
     if (packages.length === 0) {
-        return labels.get('operation.allPackages');
+        return labels.get(KINDS_WITHOUT_DRY_RUN.includes(kind) ? 'operation.project' : 'operation.allPackages');
     }
     return packages.length === 1 ? packages[0] : labels.get('operation.packages', [packages.length]);
 }
@@ -96,20 +102,20 @@ async function waitForResult(operation, displayName) {
 }
 
 /**
- * Run a composer operation with a two-step dry-run → confirm flow. Both steps
- * run in the background on the server.
+ * Run a composer operation with a two-step dry-run → confirm flow, or only the
+ * confirmation if Composer has no dry run for it. The steps run in the background on the server.
  *
  * On success, dispatches `typo3:package-manager:operation-completed` on
  * `document` so any open child component can refetch its data.
  *
- * @param kind         composer route key: 'require' | 'update' | 'remove'
+ * @param kind         'require' | 'update' | 'remove' | 'install' | 'reinstall' | 'dump-autoload' | 'clear-cache'
  * @param packages     package names, for 'require' also "name:version".
- *                     Empty to update all packages.
+ *                     Empty for the whole project.
  * @param displayName  what the texts call the packages
  * @param options      further parameters of the endpoint, e.g. `patchOnly`
  * @returns true if the operation completed successfully, false otherwise.
  */
-export async function runOperation(kind, packages, { displayName = describePackages(packages), options = {} } = {}) {
+export async function runOperation(kind, packages, { displayName = describePackages(kind, packages), options = {} } = {}) {
     if (isBusy()) {
         return false;
     }
@@ -119,16 +125,9 @@ export async function runOperation(kind, packages, { displayName = describePacka
     const parameters = packages.length > 0 ? { ...options, packages } : { ...options, all: true };
 
     try {
-        const [dryRunData, dependents] = await Promise.all([
-            startOperation(kind, { ...parameters, dryRun: true }).then((operation) => waitForResult(operation, displayName)),
-            kind === 'remove' ? loadOtherDependents(packages[0]) : [],
-        ]);
-        if (dryRunData === null) {
-            throw new Error(labels.get('operation.aborted.dryRun'));
-        }
-
-        setBusy(true);
-        const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel, displayName });
+        const choice = KINDS_WITHOUT_DRY_RUN.includes(kind)
+            ? await showConfirmModal({ kind, actionLabel, displayName })
+            : await previewOperation(kind, packages, parameters, displayName);
         if (choice !== 'confirm') {
             return false;
         }
@@ -141,6 +140,24 @@ export async function runOperation(kind, packages, { displayName = describePacka
     } finally {
         setBusy(false);
     }
+}
+
+/**
+ * Run the dry run and let the user decide.
+ *
+ * @returns 'confirm' or 'cancel'
+ */
+async function previewOperation(kind, packages, parameters, displayName) {
+    const [dryRunData, dependents] = await Promise.all([
+        startOperation(kind, { ...parameters, dryRun: true }).then((operation) => waitForResult(operation, displayName)),
+        kind === 'remove' ? loadOtherDependents(packages[0]) : [],
+    ]);
+    if (dryRunData === null) {
+        throw new Error(labels.get('operation.aborted.dryRun'));
+    }
+
+    setBusy(true);
+    return showDryRunModal({ kind, dryRunData, dependents, actionLabel: labels.get(`action.${kind}`), displayName });
 }
 
 /**
@@ -164,7 +181,7 @@ export async function resumeOperation() {
 
     const { kind, packages, dryRun, isOwn } = operation;
     try {
-        const result = await waitForResult(operation, describePackages(packages));
+        const result = await waitForResult(operation, describePackages(kind, packages));
         if (dryRun) {
             return;
         }

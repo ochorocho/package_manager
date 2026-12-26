@@ -42,13 +42,31 @@ open it, and TYPO3 asks for the password again before it does.
   are not TYPO3 extensions. Updates can be limited to patch versions.
 - The details of a package show which packages need it (`composer why`), and can
   install another version. *Check* lists what prevents it (`composer why-not`).
+- Packages from `require-dev` stay there when you change their version. To add a
+  new one, select *Install for development only* in the search.
+- If the project was installed with `--no-dev`, no operation adds the
+  development packages.
+
+## Maintenance and diagnosis
+
+| Action                 | Where               | Command                   |
+|------------------------|---------------------|---------------------------|
+| Restore packages       | *Composer Info*     | `composer install`        |
+| Rebuild autoloader     | *Composer Info*     | `composer dump-autoload`  |
+| Clear Composer cache   | *Composer Info*     | `composer clear-cache`    |
+| Run diagnosis          | *Composer Info*     | `composer diagnose`       |
+| Reinstall package      | Details of a package | `composer reinstall`     |
+
+*Composer Info* also shows whether PHP on the command line meets the requirements
+of all packages (`composer check-platform-reqs`).
 
 ## How packages are changed
 
-1. Composer runs with `--dry-run`, and the module shows what would change.
+1. Composer runs with `--dry-run`, and the module shows what would change. For
+   commands without a dry run the module only asks for confirmation.
 2. After you confirm, Composer makes the changes.
-3. `typo3 extension:setup` runs after an install or update.
-4. All TYPO3 caches are flushed.
+3. `typo3 extension:setup` runs after an install, update or restore.
+4. All TYPO3 caches are flushed, except after clearing the cache of Composer.
 
 If `extension:setup` fails, the packages stay installed and the module shows the
 output. Fix the cause and run the command again.

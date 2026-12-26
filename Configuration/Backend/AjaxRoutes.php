@@ -65,6 +65,18 @@ return [
         'methods' => ['GET'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_maintenance' => [
+        'path' => '/package-manager/maintenance',
+        'target' => PackageManagerAjaxController::class . '::maintain',
+        'methods' => ['POST'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_diagnose' => [
+        'path' => '/package-manager/diagnose',
+        'target' => PackageManagerAjaxController::class . '::diagnose',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_composer_info' => [
         'path' => '/package-manager/composer-info',
         'target' => PackageManagerAjaxController::class . '::getComposerInfo',

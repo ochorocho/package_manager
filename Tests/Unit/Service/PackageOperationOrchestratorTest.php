@@ -61,6 +61,27 @@ final class PackageOperationOrchestratorTest extends UnitTestCase
         $this->createSubject($composerService)->execute('update', ['a/b'], false);
     }
 
+    #[Test]
+    public function restoredPackagesAreSetUp(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->method('installFromLock')->willReturn($this->createResult(true));
+        $composerService->expects(self::once())->method('runExtensionSetup')->willReturn($this->createResult(true));
+        $composerService->expects(self::once())->method('flushCache')->willReturn($this->createResult(true));
+
+        $this->createSubject($composerService)->execute('install', [], false);
+    }
+
+    #[Test]
+    public function clearingTheComposerCacheKeepsTheTypo3Caches(): void
+    {
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->expects(self::once())->method('clearComposerCache')->willReturn($this->createResult(true));
+        $composerService->expects(self::never())->method('flushCache');
+
+        self::assertTrue($this->createSubject($composerService)->execute('clear-cache', [], false)->composer->success);
+    }
+
     private function createSubject(ComposerService $composerService): PackageOperationOrchestrator
     {
         return new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class));

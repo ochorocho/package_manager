@@ -6,8 +6,8 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
-use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerService;
@@ -56,11 +56,11 @@ final class BackgroundOperationServiceTest extends UnitTestCase
         $composerService = $this->createMock(ComposerService::class);
         $composerService->expects(self::once())->method('startTypo3Command')->willReturn(null);
         $composerService->expects(self::once())->method('updatePackages')
-            ->with(['a/b'], true, new UpdateOptions(patchOnly: true))
+            ->with(['a/b'], true, new OperationOptions(patchOnly: true))
             ->willReturn(new ComposerResult(true, 'done', '', 0, true));
         $subject = $this->createSubject($composerService);
 
-        $id = $subject->start('update', ['a/b'], true, new UpdateOptions(patchOnly: true), 1)->id;
+        $id = $subject->start('update', ['a/b'], true, new OperationOptions(patchOnly: true), 1)->id;
         self::assertSame(OperationState::Starting, $subject->getCurrent()?->state);
 
         self::assertTrue($subject->run($id));
@@ -74,7 +74,7 @@ final class BackgroundOperationServiceTest extends UnitTestCase
         $composerService = $this->createMock(ComposerService::class);
         $composerService->expects(self::once())->method('removePackages')->willReturn(new ComposerResult(true, '', '', 0, true));
         $subject = $this->createSubject($composerService);
-        $id = $subject->start('remove', ['a/b'], true, new UpdateOptions(), 1)->id;
+        $id = $subject->start('remove', ['a/b'], true, new OperationOptions(), 1)->id;
 
         self::assertFalse($subject->run('other'));
         self::assertTrue($subject->run($id));
@@ -85,11 +85,11 @@ final class BackgroundOperationServiceTest extends UnitTestCase
     public function secondOperationIsRejectedWhileTheFirstOneStarts(): void
     {
         $subject = $this->createSubject(self::createStub(ComposerService::class));
-        $subject->start('remove', ['a/b'], true, new UpdateOptions(), 1);
+        $subject->start('remove', ['a/b'], true, new OperationOptions(), 1);
 
         $this->expectException(OperationInProgressException::class);
 
-        $subject->start('remove', ['c/d'], true, new UpdateOptions(), 2);
+        $subject->start('remove', ['c/d'], true, new OperationOptions(), 2);
     }
 
     #[Test]
@@ -132,7 +132,7 @@ final class BackgroundOperationServiceTest extends UnitTestCase
         $composerService = self::createStub(ComposerService::class);
         $composerService->method('startTypo3Command')->willReturn('No PHP');
 
-        $operation = $this->createSubject($composerService)->start('remove', ['a/b'], true, new UpdateOptions(), 1);
+        $operation = $this->createSubject($composerService)->start('remove', ['a/b'], true, new OperationOptions(), 1);
 
         self::assertSame(OperationState::Aborted, $operation->state);
         self::assertSame('No PHP', $operation->result?->composer->errorOutput);
@@ -161,7 +161,7 @@ final class BackgroundOperationServiceTest extends UnitTestCase
 
     private function createOperation(OperationState $state, ?int $createdAt = null): Operation
     {
-        return new Operation('id', 'remove', ['a/b'], false, new UpdateOptions(), 1, $createdAt ?? time(), $state);
+        return new Operation('id', 'remove', ['a/b'], false, new OperationOptions(), 1, $createdAt ?? time(), $state);
     }
 
     private function createSubject(ComposerService $composerService): BackgroundOperationService
