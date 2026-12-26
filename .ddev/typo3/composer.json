@@ -1,6 +1,6 @@
 {
-    "name": "b13/package-manager-dev",
-    "description": "Development TYPO3 installation for working on b13/db-file-storage.",
+    "name": "ochorocho/package-manager-dev",
+    "description": "Development TYPO3 installation for EXT:package_manager, copied to Build/ by .ddev/scripts/setup-typo3.sh",
     "type": "project",
     "license": "GPL-2.0-or-later",
     "require": {

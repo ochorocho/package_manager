@@ -1,53 +1,53 @@
 #!/usr/bin/env bash
-#
-# Idempotent bootstrap for the TYPO3 dev installation under Build/.
-# Run automatically as a DDEV post-start hook. Safe to re-run at any time.
-#
-# Steps (each guarded by a marker so repeated runs are no-ops):
-#   1. composer install inside Build/
-#   2. typo3 setup (non-interactive) against the DDEV database
-#
-# Environment inside the DDEV web container:
-#   /var/www/html/           -> project root (the extension)
-#   /var/www/html/Build/     -> full TYPO3 installation
-#   db service:              host=db user=db pass=db dbname=db port=3306
-
+# Installs TYPO3 in Build/ with EXT:package_manager.
+# Runs on every "ddev start"; what is there already is kept.
 set -euo pipefail
 
-BUILD_DIR="/var/www/html/Build"
-SETTINGS_FILE="${BUILD_DIR}/config/system/settings.php"
+ROOT=/var/www/html
+BUILD="${ROOT}/Build"
+TYPO3="${BUILD}/vendor/bin/typo3"
+TEMPLATE="${ROOT}/.ddev/typo3/composer.json"
+APPLIED_TEMPLATE="${BUILD}/.composer-template.json"
+ADMIN_USER=admin
+ADMIN_PASS='Password.1'
 
-cd "${BUILD_DIR}"
+mkdir -p "${BUILD}/config/system"
 
-if [ ! -f "vendor/autoload.php" ] || [ ! -x "vendor/bin/typo3" ]; then
-    echo "[db_file_storage] Running composer install in Build/ ..."
-    composer install --no-interaction --no-progress
-else
-    echo "[db_file_storage] composer dependencies already installed, skipping."
+echo "--- composer"
+# The module under test edits Build/composer.json, so only a changed template
+# overwrites it, not a difference between the two files.
+if [ ! -f "${BUILD}/composer.json" ] || ! cmp -s "${TEMPLATE}" "${APPLIED_TEMPLATE}"; then
+    cp "${TEMPLATE}" "${BUILD}/composer.json"
+    composer update --working-dir="${BUILD}" --no-interaction --no-progress
+    cp "${TEMPLATE}" "${APPLIED_TEMPLATE}"
+elif [ ! -x "${TYPO3}" ]; then
+    composer install --working-dir="${BUILD}" --no-interaction --no-progress
 fi
 
-TABLE_COUNT=$(mysql -h db -u db -pdb db -sN -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'db';" 2>/dev/null || echo "0")
-
-if [ ! -f "${SETTINGS_FILE}" ] && [ "${TABLE_COUNT}" -eq 0 ]; then
-    echo "[db_file_storage] Running 'typo3 setup' against DDEV database ..."
-    vendor/bin/typo3 setup \
-        --driver=mysqli \
-        --host=db \
-        --port=3306 \
-        --dbname=db \
-        --username=db \
-        --password=db \
-        --admin-username=admin \
-        --admin-user-password='Password.1' \
-        --admin-email=admin@example.com \
-        --project-name='Package Manager' \
-        --server-type=other \
-        --create-site='https://pm.ddev.site/' \
-        --force \
-        --no-interaction
-    echo "[db_file_storage] TYPO3 is ready."
-    echo "[db_file_storage] Backend:  https://pm.ddev.site/typo3"
-    echo "[db_file_storage] Login:    admin / Password.1"
-else
-    echo "[db_file_storage] TYPO3 already set up (settings.php exists or database has tables), skipping."
+echo "--- node packages"
+cd "${ROOT}"
+if [ ! -f node_modules/.package-lock.json ] || [ package-lock.json -nt node_modules/.package-lock.json ]; then
+    npm ci --no-audit --no-fund
 fi
+
+echo "--- database"
+tables=$(mysql -h db -u db -pdb -sN -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'db';")
+if [ ! -f "${BUILD}/config/system/settings.php" ] || [ "${tables}" -eq 0 ]; then
+    # typo3 setup wants an empty database: one left from a deleted Build/ goes.
+    mysql -h db -u root -proot -e "DROP DATABASE IF EXISTS db; CREATE DATABASE db;"
+    "${TYPO3}" setup \
+        --driver=mysqli --host=db --port=3306 --dbname=db --username=db --password=db \
+        --admin-username="${ADMIN_USER}" --admin-user-password="${ADMIN_PASS}" \
+        --admin-email=admin@example.com --project-name='Package Manager' \
+        --create-site="${DDEV_PRIMARY_URL}/" \
+        --server-type=other --force --no-interaction
+else
+    "${TYPO3}" extension:setup --no-interaction --quiet
+fi
+cp "${ROOT}/.ddev/typo3/additional.php" "${BUILD}/config/system/additional.php"
+
+"${TYPO3}" cache:flush
+
+echo
+echo "Package Manager: ${DDEV_PRIMARY_URL}/typo3/module/system/package-manager  (${ADMIN_USER} / ${ADMIN_PASS})"
+echo "Tests:           ddev playwright test"

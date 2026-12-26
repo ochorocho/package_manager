@@ -27,7 +27,7 @@ jobs:
 
       - name: Start DDEV
         # The `.ddev/scripts/setup-typo3.sh` post-start hook runs
-        # `composer install` inside Build/ and provisions the database,
+        # `composer update` inside Build/ and provisions the database,
         # so the phpstan + cs-fixer binaries are ready immediately after.
         run: ddev start
 
