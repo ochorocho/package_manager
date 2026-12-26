@@ -23,7 +23,7 @@ const SHOWN_KEY = 'package-manager.shown-operation';
 /**
  * Composer can't preview these, so they only need a confirmation.
  */
-const KINDS_WITHOUT_DRY_RUN = ['reinstall', 'dump-autoload', 'clear-cache'];
+const KINDS_WITHOUT_DRY_RUN = ['reinstall', 'dump-autoload', 'clear-cache', 'self-update'];
 
 const POLL_INTERVAL_MS = 1000;
 /**
@@ -108,7 +108,7 @@ async function waitForResult(operation, displayName) {
  * On success, dispatches `typo3:package-manager:operation-completed` on
  * `document` so any open child component can refetch its data.
  *
- * @param kind         'require' | 'update' | 'remove' | 'install' | 'reinstall' | 'dump-autoload' | 'clear-cache' | 'bump'
+ * @param kind         'require' | 'update' | 'remove' | 'install' | 'reinstall' | 'dump-autoload' | 'clear-cache' | 'bump' | 'self-update'
  * @param packages     package names, for 'require' also "name:version".
  *                     Empty for the whole project.
  * @param displayName  what the texts call the packages

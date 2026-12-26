@@ -28,7 +28,7 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 final readonly class PackageOperationOrchestrator
 {
     private const EXTENSION_SETUP_KINDS = ['require', 'update', 'install'];
-    private const KINDS_WITHOUT_EFFECT_ON_TYPO3 = ['clear-cache', 'bump'];
+    private const KINDS_WITHOUT_EFFECT_ON_TYPO3 = ['clear-cache', 'bump', 'self-update'];
 
     public function __construct(
         private ComposerService $composerService,
@@ -37,7 +37,7 @@ final readonly class PackageOperationOrchestrator
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump'|'self-update' $kind
      * @param list<string> $packages Empty to update all packages
      */
     public function execute(string $kind, array $packages, bool $dryRun, OperationOptions $options = new OperationOptions()): OperationResult
@@ -54,6 +54,7 @@ final readonly class PackageOperationOrchestrator
             'dump-autoload' => $this->composerService->dumpAutoload(),
             'clear-cache' => $this->composerService->clearComposerCache(),
             'bump' => $this->composerService->bumpRequirements($dryRun),
+            'self-update' => $this->composerService->updateComposer(),
         };
 
         $output = $composerResult->output;

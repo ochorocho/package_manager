@@ -95,6 +95,12 @@ return [
         'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_download_composer' => [
+        'path' => '/package-manager/download-composer',
+        'target' => PackageManagerAjaxController::class . '::downloadComposer',
+        'methods' => ['POST'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_package_info' => [
         'path' => '/package-manager/package-info',
         'target' => PackageManagerAjaxController::class . '::getPackageInfo',

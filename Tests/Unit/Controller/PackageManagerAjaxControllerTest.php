@@ -15,6 +15,7 @@ use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Search\PackageSearchService;
 use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
+use Ochorocho\PackageManager\Service\ComposerDownloader;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
@@ -176,7 +177,8 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
      */
     public static function rejectedMaintenance(): iterable
     {
-        yield 'unknown command' => [['kind' => 'self-update', 'confirmed' => '1', 'dryRun' => '0'], 400];
+        yield 'unknown command' => [['kind' => 'global', 'confirmed' => '1', 'dryRun' => '0'], 400];
+        yield 'update of a Composer the module did not download' => [['kind' => 'self-update', 'confirmed' => '1'], 400];
         yield 'rebuild without confirmation' => [['kind' => 'dump-autoload'], 400];
         yield 'reinstall with a dry run, which Composer does not have' => [['kind' => 'reinstall', 'packages' => ['a/b'], 'dryRun' => '1'], 400];
         yield 'reinstall without package' => [['kind' => 'reinstall', 'confirmed' => '1'], 400];
@@ -248,6 +250,17 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     }
 
     #[Test]
+    public function composerIsOnlyDownloadedAfterAConfirmation(): void
+    {
+        $composerDownloader = $this->createMock(ComposerDownloader::class);
+        $composerDownloader->expects(self::once())->method('download')->willReturn('/project/vendor/bin/composer.phar');
+        $subject = $this->createSubject(composerDownloader: $composerDownloader);
+
+        self::assertSame(400, $subject->downloadComposer(new ServerRequest())->getStatusCode());
+        self::assertSame(200, $subject->downloadComposer((new ServerRequest())->withParsedBody(['confirmed' => '1']))->getStatusCode());
+    }
+
+    #[Test]
     public function runningOperationIsReportedAsConflict(): void
     {
         $operationService = self::createStub(BackgroundOperationService::class);
@@ -270,7 +283,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
         self::assertSame(500, $this->createSubject($composerService)->getOutdatedPackages(new ServerRequest())->getStatusCode());
     }
 
-    private function createSubject(?ComposerService $composerService = null, ?BackgroundOperationService $operationService = null, ?RepositoryService $repositoryService = null): PackageManagerAjaxController
+    private function createSubject(?ComposerService $composerService = null, ?BackgroundOperationService $operationService = null, ?RepositoryService $repositoryService = null, ?ComposerDownloader $composerDownloader = null): PackageManagerAjaxController
     {
         $composerService ??= self::createStub(ComposerService::class);
 
@@ -283,6 +296,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             $operationService ?? self::createStub(BackgroundOperationService::class),
             self::createStub(PhpBinaryProvider::class),
             self::createStub(ComposerBinaryProvider::class),
+            $composerDownloader ?? self::createStub(ComposerDownloader::class),
             new ComposerOutputParser(new EnglishLabels()),
             new OperationLock(new LockFactory()),
             new EnglishLabels(),
