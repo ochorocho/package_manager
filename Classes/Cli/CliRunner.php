@@ -6,6 +6,7 @@ namespace Ochorocho\PackageManager\Cli;
 
 use Ochorocho\PhpCliDetector\CgiRuntime;
 use Symfony\Component\Process\Exception\ProcessTimedOutException;
+use Symfony\Component\Process\Exception\RuntimeException as ProcessRuntimeException;
 use Symfony\Component\Process\Process;
 use TYPO3\CMS\Core\Core\Environment;
 
@@ -48,6 +49,46 @@ class CliRunner
             $result->errorOutput,
             $result->exitCode
         );
+    }
+
+    /**
+     * Start a script that keeps running after the current request, and don't wait for it
+     *
+     * @param list<string> $arguments No credentials: other users of the server can see them
+     * @param array<string, string> $environment
+     * @return string|null The reason why it could not be started
+     */
+    public function start(string $script, array $arguments, string $logFile, array $environment = []): ?string
+    {
+        $phpBinary = $this->phpBinaryProvider->get();
+        if ($phpBinary->path === null) {
+            return (string)$phpBinary->error;
+        }
+
+        $command = [$phpBinary->path, $script, ...$arguments];
+        $cleanUp = '';
+        if ($phpBinary->isCgi) {
+            $wrapper = CgiRuntime::createWrapperScript($script, [$script, ...$arguments]);
+            $command = CgiRuntime::buildCommand($phpBinary->path, $wrapper);
+            $cleanUp = '; rm -f ' . escapeshellarg($wrapper);
+        }
+
+        $process = Process::fromShellCommandline(
+            implode(' ', array_map(escapeshellarg(...), $command)) . ' > ' . escapeshellarg($logFile) . ' 2>&1' . $cleanUp,
+            Environment::getProjectPath(),
+            $environment + CgiRuntime::getCleanEnvironment()
+        );
+        // Otherwise Symfony stops the process at the end of the request.
+        $process->setOptions(['create_new_console' => true]);
+        $process->setTimeout(null);
+        $process->disableOutput();
+        try {
+            $process->start();
+        } catch (ProcessRuntimeException $e) {
+            return $e->getMessage();
+        }
+
+        return null;
     }
 
     /**

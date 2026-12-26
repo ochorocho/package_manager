@@ -59,6 +59,12 @@ return [
         'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_operation' => [
+        'path' => '/package-manager/operation',
+        'target' => PackageManagerAjaxController::class . '::getOperation',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_composer_info' => [
         'path' => '/package-manager/composer-info',
         'target' => PackageManagerAjaxController::class . '::getComposerInfo',

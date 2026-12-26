@@ -41,11 +41,8 @@ final readonly class PackageOperationOrchestrator
      */
     public function execute(string $kind, array $packages, bool $dryRun, UpdateOptions $updateOptions = new UpdateOptions()): OperationResult
     {
-        if (!$dryRun) {
-            // Finish all steps, even if the browser or proxy gives up waiting.
-            ignore_user_abort(true);
-            set_time_limit(0);
-        }
+        // Only php-cgi has a limit here, see BackgroundOperationService.
+        set_time_limit(0);
 
         $composerResult = match ($kind) {
             'require' => $this->composerService->requirePackages($packages, $dryRun),

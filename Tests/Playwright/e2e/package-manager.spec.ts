@@ -92,12 +92,14 @@ test.describe('Package Manager module', () => {
         ).toBeVisible({ timeout: 30000 });
     });
 
-    test('Refresh button stays functional', async ({ backend }) => {
+    test('Refresh button loads the lists again', async ({ backend, page }) => {
         const refresh = backend.contentFrame.getByRole('button', { name: /Refresh/i });
         await expect(refresh).toBeVisible();
+        const listResponse = page.waitForResponse(/package-manager\/installed/);
         await refresh.click();
 
-        await expect(backend.contentFrame.locator('typo3-package-manager')).toBeVisible();
+        await listResponse;
+        await expect(page.locator('body')).toContainText('Packages refreshed');
     });
 
     test('Tab switching toggles the active state', async ({ backend }) => {

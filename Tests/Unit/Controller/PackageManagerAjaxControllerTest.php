@@ -7,16 +7,19 @@ namespace Ochorocho\PackageManager\Tests\Unit\Controller;
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Controller\PackageManagerAjaxController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\Operation;
+use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Dto\UpdateOptions;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Search\PackageSearchService;
+use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\ComposerService;
 use Ochorocho\PackageManager\Service\DependencyService;
 use Ochorocho\PackageManager\Service\OperationLock;
-use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
+use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
@@ -25,8 +28,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Http\Message\ResponseInterface;
-use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Configuration\ExtensionConfiguration;
+use TYPO3\CMS\Core\Context\Context;
 use TYPO3\CMS\Core\Http\ServerRequest;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -34,18 +37,48 @@ use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 final class PackageManagerAjaxControllerTest extends UnitTestCase
 {
     #[Test]
-    public function packageIsInstalledTogetherWithSuggestedPackages(): void
+    public function operationIsStartedInTheBackground(): void
     {
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::once())->method('requirePackages')
-            ->with(['a/b', 'c/d'], true)
-            ->willReturn(new ComposerResult(true, '', '  - Installing a/b (1.0.0)', 0, true));
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::once())->method('start')
+            ->with('require', ['a/b', 'c/d'], true)
+            ->willReturn($this->createOperation(OperationState::Starting));
 
-        $response = $this->createSubject($composerService)
+        $response = $this->createSubject(operationService: $operationService)
             ->requirePackage((new ServerRequest())->withParsedBody(['packages' => ['a/b', 'c/d'], 'dryRun' => 'true']));
 
-        self::assertSame(200, $response->getStatusCode());
-        self::assertSame('a/b', $this->decode($response)['parsed']['operations'][0]['package']);
+        self::assertSame(202, $response->getStatusCode());
+        self::assertFalse($this->decode($response)['operation']['isDone']);
+        self::assertNull($this->decode($response)['operation']['result']);
+    }
+
+    #[Test]
+    public function finishedOperationContainsTheParsedResult(): void
+    {
+        $operationService = self::createStub(BackgroundOperationService::class);
+        $operationService->method('getCurrent')->willReturn($this->createOperation(
+            OperationState::Finished,
+            new ComposerResult(true, '', '  - Installing a/b (1.0.0)', 0, true)
+        ));
+
+        $operation = $this->decode($this->createSubject(operationService: $operationService)->getOperation(new ServerRequest()))['operation'];
+
+        self::assertTrue($operation['isDone']);
+        self::assertSame('a/b', $operation['result']['parsed']['operations'][0]['package']);
+    }
+
+    #[Test]
+    public function abortedOperationNamesTheReason(): void
+    {
+        $operationService = self::createStub(BackgroundOperationService::class);
+        $operationService->method('getCurrent')->willReturn($this->createOperation(
+            OperationState::Aborted,
+            new ComposerResult(false, '', "The reason\nPHP Fatal error", 1, true)
+        ));
+
+        $operation = $this->decode($this->createSubject(operationService: $operationService)->getOperation(new ServerRequest()))['operation'];
+
+        self::assertSame(['The reason'], $operation['result']['parsed']['errors']);
     }
 
     /**
@@ -74,12 +107,10 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     #[DataProvider('rejectedOperations')]
     public function invalidOperationNeverReachesComposer(string $action, array $body, int $expectedStatus): void
     {
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::never())->method('requirePackages');
-        $composerService->expects(self::never())->method('updatePackages');
-        $composerService->expects(self::never())->method('removePackages');
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::never())->method('start');
 
-        $response = $this->createSubject($composerService)->{$action}((new ServerRequest())->withParsedBody($body));
+        $response = $this->createSubject(operationService: $operationService)->{$action}((new ServerRequest())->withParsedBody($body));
 
         self::assertSame($expectedStatus, $response->getStatusCode());
         self::assertSame('error', $this->decode($response)['status']);
@@ -99,29 +130,27 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     }
 
     #[Test]
-    public function versionIsPassedToComposer(): void
+    public function versionIsPassedOn(): void
     {
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::once())->method('requirePackages')
-            ->with(['a/b:^2.0 || ^3.0'], true)
-            ->willReturn(new ComposerResult(true, '', '', 0, true));
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::once())->method('start')
+            ->with('require', ['a/b:^2.0 || ^3.0'], true)
+            ->willReturn($this->createOperation(OperationState::Starting));
 
-        $this->createSubject($composerService)
+        $this->createSubject(operationService: $operationService)
             ->requirePackage((new ServerRequest())->withParsedBody(['packages' => ['a/b:^2.0 || ^3.0']]));
     }
 
     #[Test]
     public function allPackagesAreUpdatedWithOptions(): void
     {
-        $composerService = $this->createMock(ComposerService::class);
-        $composerService->expects(self::once())->method('updatePackages')
-            ->with([], true, new UpdateOptions(patchOnly: true))
-            ->willReturn(new ComposerResult(true, '', '', 0, true));
+        $operationService = $this->createMock(BackgroundOperationService::class);
+        $operationService->expects(self::once())->method('start')
+            ->with('update', [], true, new UpdateOptions(patchOnly: true))
+            ->willReturn($this->createOperation(OperationState::Starting));
 
-        $response = $this->createSubject($composerService)
+        $this->createSubject(operationService: $operationService)
             ->updatePackage((new ServerRequest())->withParsedBody(['all' => 'true', 'patchOnly' => 'true']));
-
-        self::assertSame(200, $response->getStatusCode());
     }
 
     #[Test]
@@ -136,10 +165,10 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     #[Test]
     public function runningOperationIsReportedAsConflict(): void
     {
-        $lock = self::createStub(OperationLock::class);
-        $lock->method('run')->willThrowException(new OperationInProgressException('Still running', 1798318004));
+        $operationService = self::createStub(BackgroundOperationService::class);
+        $operationService->method('start')->willThrowException(new OperationInProgressException('Still running', 1798318004));
 
-        $response = $this->createSubject(self::createStub(ComposerService::class), $lock)
+        $response = $this->createSubject(operationService: $operationService)
             ->updatePackage((new ServerRequest())->withParsedBody(['packages' => ['a/b']]));
 
         self::assertSame(409, $response->getStatusCode());
@@ -156,21 +185,39 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
         self::assertSame(500, $this->createSubject($composerService)->getOutdatedPackages(new ServerRequest())->getStatusCode());
     }
 
-    private function createSubject(ComposerService $composerService, ?OperationLock $lock = null): PackageManagerAjaxController
+    private function createSubject(?ComposerService $composerService = null, ?BackgroundOperationService $operationService = null): PackageManagerAjaxController
     {
+        $composerService ??= self::createStub(ComposerService::class);
+
         return new PackageManagerAjaxController(
             $composerService,
             self::createStub(PackagistService::class),
             new PackageProtectionService(self::createStub(ExtensionConfiguration::class)),
             self::createStub(RepositoryService::class),
             self::createStub(PackageSearchService::class),
-            new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class)),
+            $operationService ?? self::createStub(BackgroundOperationService::class),
             self::createStub(PhpBinaryProvider::class),
             self::createStub(ComposerBinaryProvider::class),
             new ComposerOutputParser(new EnglishLabels()),
-            $lock ?? new OperationLock(new LockFactory()),
+            new OperationLock(new LockFactory()),
             new EnglishLabels(),
             self::createStub(DependencyService::class),
+            new Context(),
+        );
+    }
+
+    private function createOperation(OperationState $state, ?ComposerResult $result = null): Operation
+    {
+        return new Operation(
+            'id',
+            'require',
+            ['a/b'],
+            true,
+            new UpdateOptions(),
+            1,
+            0,
+            $state,
+            $result === null ? null : new OperationResult('require', ['a/b'], $result, null, null, $result->output)
         );
     }
 

@@ -350,6 +350,13 @@
             <trans-unit id="version.possible"><source>Nothing prevents this version.</source></trans-unit>
             <trans-unit id="version.blocked"><source>These requirements prevent this version:</source></trans-unit>
             <trans-unit id="version.notFound"><source>No such version was found. The result may be incomplete.</source></trans-unit>
+
+            <!-- Background operations -->
+            <trans-unit id="operation.aborted"><source>The operation was stopped before it was finished, so packages may be missing. Run "composer install" and "typo3 extension:setup" on the server, then check the packages.</source></trans-unit>
+            <trans-unit id="operation.aborted.dryRun"><source>The check was stopped before it was finished. Please try again.</source></trans-unit>
+            <trans-unit id="operation.progress.dryRun"><source>%s: %s. Checking what would change.</source></trans-unit>
+            <trans-unit id="operation.progress.connection"><source>The server does not answer at the moment. The operation continues, trying again...</source></trans-unit>
+            <trans-unit id="operation.progress.lost"><source>The server has not answered for several minutes. The operation may still be running. Reload the page to see its result.</source></trans-unit>
         </body>
     </file>
 </xliff>

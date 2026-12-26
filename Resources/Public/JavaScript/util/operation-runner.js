@@ -1,6 +1,7 @@
 import Notification from '@typo3/backend/notification.js';
+import ClientStorage from '@typo3/backend/storage/client.js';
 import labels from '~labels/package_manager.module';
-import { fetchDependents, postOperation } from '@ochorocho/package-manager/api/package-api.js';
+import { fetchDependents, fetchOperation, startOperation } from '@ochorocho/package-manager/api/package-api.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
@@ -17,6 +18,13 @@ import {
  */
 const BUSY_ATTR = 'data-package-manager-busy';
 
+const SHOWN_KEY = 'package-manager.shown-operation';
+const POLL_INTERVAL_MS = 1000;
+/**
+ * The backend may not answer while Composer replaces its files.
+ */
+const GIVE_UP_AFTER_MS = 5 * 60 * 1000;
+
 function setBusy(busy, message = '') {
     if (busy) {
         document.documentElement.setAttribute(BUSY_ATTR, '');
@@ -31,7 +39,65 @@ export function isBusy() {
 }
 
 /**
- * Run a composer operation with a two-step dry-run → confirm flow.
+ * What the texts call the packages of an operation.
+ */
+function describePackages(packages) {
+    if (packages.length === 0) {
+        return labels.get('operation.allPackages');
+    }
+    return packages.length === 1 ? packages[0] : labels.get('operation.packages', [packages.length]);
+}
+
+function progressMessage({ kind, dryRun }, displayName) {
+    return labels.get(dryRun ? 'operation.progress.dryRun' : 'operation.progress.message', [labels.get(`action.${kind}`), displayName]);
+}
+
+/**
+ * Poll until the operation is done.
+ *
+ * @returns the result, or null if it is lost because another operation was started
+ */
+async function waitForResult(operation, displayName) {
+    const { id } = operation;
+    const message = progressMessage(operation, displayName);
+    let current = operation;
+    let lastAnswer = Date.now();
+    let connected = true;
+    setBusy(true, message);
+
+    while (!current.isDone) {
+        await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+        try {
+            current = await fetchOperation();
+            lastAnswer = Date.now();
+            if (!connected) {
+                connected = true;
+                setBusy(true, message);
+            }
+        } catch (error) {
+            console.warn('Package Manager: no answer, trying again', error);
+            if (Date.now() - lastAnswer > GIVE_UP_AFTER_MS) {
+                throw new Error(labels.get('operation.progress.lost'));
+            }
+            if (connected) {
+                connected = false;
+                setBusy(true, labels.get('operation.progress.connection'));
+            }
+            continue;
+        }
+        if (current?.id !== id) {
+            return null;
+        }
+    }
+
+    // Shared by all tabs, so a page that is opened later doesn't show it again.
+    ClientStorage.set(SHOWN_KEY, id);
+    return current.result;
+}
+
+/**
+ * Run a composer operation with a two-step dry-run → confirm flow. Both steps
+ * run in the background on the server.
  *
  * On success, dispatches `typo3:package-manager:operation-completed` on
  * `document` so any open child component can refetch its data.
@@ -43,7 +109,7 @@ export function isBusy() {
  * @param options      further parameters of the endpoint, e.g. `patchOnly`
  * @returns true if the operation completed successfully, false otherwise.
  */
-export async function runOperation(kind, packages, { displayName = packages.join(', '), options = {} } = {}) {
+export async function runOperation(kind, packages, { displayName = describePackages(packages), options = {} } = {}) {
     if (isBusy()) {
         return false;
     }
@@ -54,58 +120,98 @@ export async function runOperation(kind, packages, { displayName = packages.join
 
     try {
         const [dryRunData, dependents] = await Promise.all([
-            postOperation(kind, { ...parameters, dryRun: true }),
+            startOperation(kind, { ...parameters, dryRun: true }).then((operation) => waitForResult(operation, displayName)),
             kind === 'remove' ? loadOtherDependents(packages[0]) : [],
         ]);
+        if (dryRunData === null) {
+            throw new Error(labels.get('operation.aborted.dryRun'));
+        }
 
+        setBusy(true);
         const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel, displayName });
         if (choice !== 'confirm') {
             return false;
         }
 
-        setBusy(true, labels.get('operation.progress.message', [actionLabel, displayName]));
+        const operation = await startOperation(kind, { ...parameters, dryRun: false, confirmed: true });
+        return showResult(kind, packages, await waitForResult(operation, displayName));
+    } catch (error) {
+        await showFailure(error, actionLabel);
+        return false;
+    } finally {
+        setBusy(false);
+    }
+}
 
-        const data = await postOperation(kind, {
-            ...parameters,
-            dryRun: false,
-            confirmed: true,
-        });
+/**
+ * Continue to show an operation that was started before the page was loaded,
+ * or by another user.
+ */
+export async function resumeOperation() {
+    let operation;
+    try {
+        operation = await fetchOperation();
+    } catch (error) {
+        console.error('Failed to load the running operation:', error);
+        return;
+    }
+    if (!operation || isBusy()) {
+        return;
+    }
+    if (operation.isDone && (!operation.isOwn || operation.dryRun || ClientStorage.get(SHOWN_KEY) === operation.id)) {
+        return;
+    }
 
-        if (data.status === 'ok') {
-            notifySuccess(actionLabel, data);
-            document.dispatchEvent(
-                new CustomEvent(EVENTS.OPERATION_COMPLETED, {
-                    detail: { kind, packages, success: true },
-                })
-            );
-            return true;
+    const { kind, packages, dryRun, isOwn } = operation;
+    try {
+        const result = await waitForResult(operation, describePackages(packages));
+        if (dryRun) {
+            return;
         }
+        if (isOwn) {
+            showResult(kind, packages, result);
+        } else {
+            notifyCompleted(kind, packages, true);
+        }
+    } catch (error) {
+        await showFailure(error, labels.get(`action.${kind}`));
+    } finally {
+        setBusy(false);
+    }
+}
 
+function notifyCompleted(kind, packages, success) {
+    document.dispatchEvent(new CustomEvent(EVENTS.OPERATION_COMPLETED, { detail: { kind, packages, success } }));
+}
+
+/**
+ * @param data the result, null if it is lost
+ * @returns true if the operation was successful
+ */
+function showResult(kind, packages, data) {
+    const actionLabel = labels.get(`action.${kind}`);
+    const success = data === null || data.status === 'ok';
+    if (data !== null && success) {
+        notifySuccess(actionLabel, data);
+    } else if (!success) {
         showOperationErrorModal({
             title: labels.get('operation.error.modal.title', [actionLabel]),
-            message: data.parsed?.summary,
+            message: data.parsed?.errors?.[0] || data.parsed?.summary,
             output: joinOutput(data),
         });
         Notification.error(
             labels.get('notification.error'),
             labels.get('operation.failure.message', [actionLabel, data.parsed?.errors?.[0] || labels.get('operation.failure.unknown')]),
         );
-        document.dispatchEvent(
-            new CustomEvent(EVENTS.OPERATION_COMPLETED, {
-                detail: { kind, packages, success: false },
-            })
-        );
-        return false;
-    } catch (error) {
-        console.error('Operation failed:', error);
-        Notification.error(
-            labels.get('notification.error'),
-            await resolveErrorMessage(error) || labels.get('operation.failure.generic', [actionLabel]),
-        );
-        return false;
-    } finally {
-        setBusy(false);
     }
+    notifyCompleted(kind, packages, success);
+    return success;
+}
+
+async function showFailure(error, actionLabel) {
+    console.error('Operation failed:', error);
+    const message = error instanceof Error ? error.message : await resolveErrorMessage(error);
+    Notification.error(labels.get('notification.error'), message || labels.get('operation.failure.generic', [actionLabel]));
 }
 
 /**
