@@ -232,6 +232,22 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
     }
 
     #[Test]
+    #[TestWith(['addRepository', ['name' => 'not valid', 'type' => 'vcs', 'url' => 'https://example.com/a']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'package', 'url' => 'https://example.com/a']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'vcs', 'url' => 'ext::sh -c id']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => '../../']])]
+    #[TestWith(['setAuth', ['type' => 'bearer', 'host' => 'https://example.com', 'credentials' => ['token' => 'secret']]])]
+    public function invalidConfigurationIsRejectedBeforeAnythingIsChanged(string $action, array $body): void
+    {
+        $repositoryService = $this->createMock(RepositoryService::class);
+        $repositoryService->expects(self::never())->method(self::anything());
+
+        $response = $this->createSubject(repositoryService: $repositoryService)->{$action}((new ServerRequest())->withParsedBody($body));
+
+        self::assertSame(400, $response->getStatusCode());
+    }
+
+    #[Test]
     public function runningOperationIsReportedAsConflict(): void
     {
         $operationService = self::createStub(BackgroundOperationService::class);
@@ -254,7 +270,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
         self::assertSame(500, $this->createSubject($composerService)->getOutdatedPackages(new ServerRequest())->getStatusCode());
     }
 
-    private function createSubject(?ComposerService $composerService = null, ?BackgroundOperationService $operationService = null): PackageManagerAjaxController
+    private function createSubject(?ComposerService $composerService = null, ?BackgroundOperationService $operationService = null, ?RepositoryService $repositoryService = null): PackageManagerAjaxController
     {
         $composerService ??= self::createStub(ComposerService::class);
 
@@ -262,7 +278,7 @@ final class PackageManagerAjaxControllerTest extends UnitTestCase
             $composerService,
             self::createStub(PackagistService::class),
             new PackageProtectionService(self::createStub(ExtensionConfiguration::class)),
-            self::createStub(RepositoryService::class),
+            $repositoryService ?? self::createStub(RepositoryService::class),
             self::createStub(PackageSearchService::class),
             $operationService ?? self::createStub(BackgroundOperationService::class),
             self::createStub(PhpBinaryProvider::class),

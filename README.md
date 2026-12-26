@@ -47,6 +47,14 @@ open it, and TYPO3 asks for the password again before it does.
 - If the project was installed with `--no-dev`, no operation adds the
   development packages.
 
+## Repositories and credentials
+
+- VCS repositories need an `https://` or SSH URL, Composer repositories an
+  `https://` URL. Path and artifact repositories have to be inside the project.
+  Add others to `composer.json` by hand, the module lists and removes them too.
+- Credentials are written to `auth.json` of the project and never shown again.
+  They are only sent to the host they are stored for, and only over HTTPS.
+
 ## Maintenance and diagnosis
 
 | Action                 | Where               | Command                   |

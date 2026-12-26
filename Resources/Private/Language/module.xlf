@@ -140,7 +140,7 @@
             <trans-unit id="modal.addRepo.type.artifact"><source>Artifact (ZIP files)</source></trans-unit>
             <trans-unit id="modal.addRepo.url"><source>URL / Path</source></trans-unit>
             <trans-unit id="modal.addRepo.url.placeholder"><source>https://github.com/vendor/repo.git</source></trans-unit>
-            <trans-unit id="modal.addRepo.url.hint"><source>For VCS: repository URL. For Composer: registry URL. For Path/Artifact: local directory path.</source></trans-unit>
+            <trans-unit id="modal.addRepo.url.hint"><source>VCS: https:// or SSH URL. Composer: https:// URL. Path and Artifact: directory inside the project, such as packages/*. Others can be added to composer.json by hand.</source></trans-unit>
             <trans-unit id="modal.addRepo.validation.namePattern"><source>Repository name must contain only letters, numbers, hyphens, and underscores</source></trans-unit>
             <trans-unit id="modal.addRepo.success"><source>Repository "%s" added successfully</source></trans-unit>
             <trans-unit id="modal.addRepo.error"><source>Failed to add repository</source></trans-unit>
@@ -284,6 +284,11 @@
             <trans-unit id="error.repositoryNotFound"><source>Repository "%s" was not found in composer.json.</source></trans-unit>
             <trans-unit id="error.repositoryType"><source>Unknown repository type. Allowed: %s</source></trans-unit>
             <trans-unit id="error.authIncomplete"><source>Authentication type and host are required.</source></trans-unit>
+            <trans-unit id="error.repositoryUrl.vcs"><source>Please enter a URL that starts with https:// or ssh://, or in the form git@example.org:vendor/package.git</source></trans-unit>
+            <trans-unit id="error.repositoryUrl.composer"><source>Please enter a URL that starts with https://</source></trans-unit>
+            <trans-unit id="error.repositoryUrl.path"><source>Please enter a directory inside the project, relative to its root and without "..". Example: packages/*</source></trans-unit>
+            <trans-unit id="error.repositoryUrl.artifact"><source>Please enter a directory inside the project, relative to its root and without "..". Example: artifacts</source></trans-unit>
+            <trans-unit id="error.authHost"><source>Please enter a host name with an optional port, such as repo.example.org or repo.example.org:8443</source></trans-unit>
             <trans-unit id="error.authType"><source>Unknown authentication type. Allowed: %s</source></trans-unit>
             <trans-unit id="error.authNotFound"><source>There are no such credentials for "%s" in auth.json.</source></trans-unit>
             <trans-unit id="error.credentialsIncomplete"><source>Please fill in all fields of the credentials.</source></trans-unit>

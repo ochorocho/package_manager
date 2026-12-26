@@ -11,6 +11,7 @@ use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Dto\PackageName;
+use Ochorocho\PackageManager\Dto\RepositoryRules;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
@@ -48,8 +49,6 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 #[AsController]
 class PackageManagerAjaxController
 {
-    private const REPOSITORY_TYPES = ['vcs', 'composer', 'path', 'artifact'];
-
     public function __construct(
         private readonly ComposerService $composerService,
         private readonly PackagistService $packagistService,
@@ -599,11 +598,14 @@ class PackageManagerAjaxController
         if ($name === '' || $type === '' || $url === '') {
             return $this->errorResponse($this->labels->get('error.repositoryIncomplete'), 400);
         }
-        if (preg_match('/^[a-zA-Z0-9_-]+$/D', $name) !== 1) {
+        if (!RepositoryRules::isValidName($name)) {
             return $this->errorResponse($this->labels->get('modal.addRepo.validation.namePattern'), 400);
         }
-        if (!in_array($type, self::REPOSITORY_TYPES, true)) {
-            return $this->errorResponse($this->labels->get('error.repositoryType', implode(', ', self::REPOSITORY_TYPES)), 400);
+        if (!in_array($type, RepositoryRules::TYPES, true)) {
+            return $this->errorResponse($this->labels->get('error.repositoryType', implode(', ', RepositoryRules::TYPES)), 400);
+        }
+        if (!RepositoryRules::isValidUrl($type, $url)) {
+            return $this->errorResponse($this->labels->get('error.repositoryUrl.' . $type), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->addRepository($name, $type, $url));
@@ -645,6 +647,10 @@ class PackageManagerAjaxController
 
         if ($type === '' || $host === '') {
             return $this->errorResponse($this->labels->get('error.authIncomplete'), 400);
+        }
+
+        if (!RepositoryRules::isValidHost($host)) {
+            return $this->errorResponse($this->labels->get('error.authHost'), 400);
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->setAuth($type, $host, $credentials));
