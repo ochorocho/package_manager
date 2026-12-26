@@ -6,26 +6,6 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchPackageInfo } from '@typo3/package-manager/api/package-api.js';
 
-const TABLE_STYLE = `
-    font-size: var(--typo3-font-size-small);
-    background: var(--typo3-component-bg);
-    border: 1px solid var(--typo3-component-border-color);
-    border-radius: var(--typo3-component-border-radius);
-    max-height: 200px;
-    overflow-y: auto;
-`;
-
-const REQUIRES_STYLE = `
-    font-family: var(--typo3-font-family-monospace);
-    font-size: var(--typo3-font-size-small);
-    background: var(--typo3-component-bg);
-    border: 1px solid var(--typo3-component-border-color);
-    border-radius: var(--typo3-component-border-radius);
-    padding: 1rem;
-    max-height: 150px;
-    overflow-y: auto;
-`;
-
 function formatDate(isoDate) {
     if (!isoDate) {
         return '-';
@@ -95,13 +75,13 @@ export async function showPackageDetails(packageName) {
                 ` : nothing}
                 ${info.path ? html`
                     <dt class="col-sm-4">${labels.get('packageDetails.path')}</dt>
-                    <dd class="col-sm-8"><code style="font-size: var(--typo3-font-size-small); word-break: break-all;">${info.path}</code></dd>
+                    <dd class="col-sm-8"><code class="pm-code-small">${info.path}</code></dd>
                 ` : nothing}
             </dl>
 
             ${versionEntries.length > 0 ? html`
                 <h6 class="mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h6>
-                <div style="${TABLE_STYLE}">
+                <div class="pm-bordered pm-scroll-200">
                     <table class="table table-sm table-striped mb-0">
                         <thead>
                             <tr>
@@ -128,7 +108,7 @@ export async function showPackageDetails(packageName) {
 
             ${info.requires && Object.keys(info.requires).length > 0 ? html`
                 <h6 class="mt-4 mb-2">${labels.get('packageDetails.dependencies')}</h6>
-                <div style="${REQUIRES_STYLE}">
+                <div class="pm-output-block pm-scroll-150">
                     ${Object.entries(info.requires).map(([pkg, version]) => html`
                         <div>${pkg}: ${version}</div>
                     `)}

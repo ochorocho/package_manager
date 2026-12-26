@@ -226,7 +226,7 @@ export function openSetAuthModal(onSuccess) {
                                                 placeholder="${f.placeholder || f.label}"
                                                 .value=${row[f.key] ?? ''}
                                                 @input=${(e) => setRowField(row.id, f.key, e.target.value)}>
-                                            ${f.description ? html`<div class="form-text" style="font-size: 0.75rem;">${f.description}</div>` : nothing}
+                                            ${f.description ? html`<div class="form-text">${f.description}</div>` : nothing}
                                         </div>
                                     `)}
                                     <button type="button"

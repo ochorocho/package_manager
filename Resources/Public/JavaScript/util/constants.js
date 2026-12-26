@@ -12,7 +12,6 @@ export const TAB_IDS = Object.freeze({
 
 export const EVENTS = Object.freeze({
     OPERATION_COMPLETED: 'typo3:package-manager:operation-completed',
-    PACKAGES_CHANGED: 'typo3:package-manager:packages-changed',
     REPOSITORIES_CHANGED: 'typo3:package-manager:repositories-changed',
     AUTH_CHANGED: 'typo3:package-manager:auth-changed',
 });

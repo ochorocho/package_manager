@@ -123,7 +123,7 @@ export class ComposerInfoPanel extends LitElement {
                             ` : nothing}
                             ${binary.binaryPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.path')}</dt>
-                                <dd class="col-sm-7"><code class="text-break" style="font-size: var(--typo3-font-size-small);">${binary.binaryPath}</code></dd>
+                                <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.binaryPath}</code></dd>
                             ` : nothing}
                             ${binary.resolutionMethod ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.foundVia')}</dt>
@@ -131,13 +131,13 @@ export class ComposerInfoPanel extends LitElement {
                             ` : nothing}
                             ${binary.composerHome ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.composerHome')}</dt>
-                                <dd class="col-sm-7"><code class="text-break" style="font-size: var(--typo3-font-size-small);">${binary.composerHome}</code></dd>
+                                <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.composerHome}</code></dd>
                             ` : nothing}
                             <dt class="col-sm-5">${labels.get('composerInfo.binary.phpVersion')}</dt>
                             <dd class="col-sm-7"><code>${info.phpVersion}</code></dd>
                             ${binary.projectPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.projectPath')}</dt>
-                                <dd class="col-sm-7"><code class="text-break" style="font-size: var(--typo3-font-size-small);">${binary.projectPath}</code></dd>
+                                <dd class="col-sm-7"><code class="text-break pm-code-small">${binary.projectPath}</code></dd>
                             ` : nothing}
                         </dl>
                     </div>
@@ -186,10 +186,10 @@ export class ComposerInfoPanel extends LitElement {
                         </dl>
                         ${diag.platform && Object.keys(diag.platform).length > 0 ? html`
                             <h6 class="mb-2">${labels.get('composerInfo.diagnostics.platform')}</h6>
-                            <div style="max-height: 200px; overflow-y: auto;">
+                            <div class="pm-scroll-200">
                                 ${Object.entries(diag.platform).map(([name, version]) => html`
                                     <div class="d-flex justify-content-between py-1">
-                                        <code style="font-size: var(--typo3-font-size-small);">${name}</code>
+                                        <code class="pm-code-small">${name}</code>
                                         <small class="text-muted">${version}</small>
                                     </div>
                                 `)}

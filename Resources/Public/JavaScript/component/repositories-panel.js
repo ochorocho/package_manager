@@ -130,7 +130,7 @@ export class RepositoriesPanel extends LitElement {
                             <tr>
                                 <td><strong>${repo.name}</strong></td>
                                 <td><span class="badge badge-default">${repo.type}</span></td>
-                                <td><code class="text-break" style="font-size: var(--typo3-font-size-small);">${repo.url}</code></td>
+                                <td><code class="text-break pm-code-small">${repo.url}</code></td>
                                 <td class="col-control">
                                     <button type="button" class="btn btn-danger btn-sm"
                                         title="${labels.get('repositories.action.remove.title')}"

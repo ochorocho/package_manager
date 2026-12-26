@@ -208,7 +208,7 @@ export class InstalledList extends LitElement {
                         <code class="text-success">${latestVersion}</code>
                     ` : nothing}
                 </td>
-                <td class="text-muted" style="max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                <td class="text-muted text-truncate pm-truncate-300">
                     ${pkg.description || '-'}
                 </td>
                 <td class="col-control">

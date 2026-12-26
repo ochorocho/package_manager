@@ -111,61 +111,6 @@ class PackagistService
     }
 
     /**
-     * Get detailed information about a specific package
-     */
-    public function getPackageDetails(string $packageName): ?PackageInfo
-    {
-        $cacheKey = $this->buildCacheKey('package', $packageName);
-
-        // Check cache first
-        $cached = $this->cache->get($cacheKey);
-        if ($cached !== false) {
-            return $cached;
-        }
-
-        $url = sprintf(self::PACKAGIST_PACKAGE_URL, $packageName);
-
-        try {
-            $response = $this->requestFactory->request($url, 'GET', [
-                'timeout' => 10,
-                'headers' => [
-                    'Accept' => 'application/json',
-                    'User-Agent' => 'TYPO3-PackageManager/1.0',
-                ],
-            ]);
-
-            if ($response->getStatusCode() !== 200) {
-                $this->logger->warning('Packagist package API returned non-200 status', [
-                    'status' => $response->getStatusCode(),
-                    'package' => $packageName,
-                ]);
-                return null;
-            }
-
-            $body = $response->getBody()->getContents();
-            $data = json_decode($body, true);
-
-            if (!is_array($data)) {
-                $this->logger->warning('Packagist package API returned invalid JSON');
-                return null;
-            }
-
-            $packageInfo = PackageInfo::fromPackagistDetails($data);
-
-            // Cache the result
-            $this->cache->set($cacheKey, $packageInfo, ['packagist_package'], self::CACHE_TTL);
-
-            return $packageInfo;
-        } catch (\Throwable $e) {
-            $this->logger->error('Packagist package API error', [
-                'exception' => $e->getMessage(),
-                'package' => $packageName,
-            ]);
-            return null;
-        }
-    }
-
-    /**
      * Get suggested packages for a specific package from Packagist
      *
      * Returns suggestions from the latest stable version.
@@ -324,7 +269,6 @@ class PackagistService
     public function clearCache(): void
     {
         $this->cache->flushByTag('packagist_search');
-        $this->cache->flushByTag('packagist_package');
         $this->cache->flushByTag('packagist_versions');
         $this->cache->flushByTag('packagist_suggestions');
     }

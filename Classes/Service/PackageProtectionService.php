@@ -88,21 +88,4 @@ class PackageProtectionService
         }
     }
 
-    /**
-     * Check if a package is always protected (system core package)
-     */
-    public function isSystemPackage(string $packageName): bool
-    {
-        return in_array($packageName, self::ALWAYS_PROTECTED, true);
-    }
-
-    /**
-     * Get the list of always-protected system packages
-     *
-     * @return list<string>
-     */
-    public function getSystemPackages(): array
-    {
-        return self::ALWAYS_PROTECTED;
-    }
 }

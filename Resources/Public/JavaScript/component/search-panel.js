@@ -144,7 +144,7 @@ export class SearchPanel extends LitElement {
                 <p>${labels.get('search.suggestions.intro', [packageName])}</p>
                 <h6 class="mt-3 mb-2">${labels.get('search.suggestions.heading')}</h6>
                 <p class="text-muted small">${labels.get('search.suggestions.description', [packageName])}</p>
-                <div class="suggestions-list" style="max-height: 300px; overflow-y: auto;">
+                <div class="suggestions-list pm-scroll-300">
                     ${entries.map(([name, description]) => html`
                         <div class="form-check mb-2">
                             <input class="form-check-input suggestion-checkbox" type="checkbox"
@@ -271,7 +271,7 @@ export class SearchPanel extends LitElement {
                             <tr>
                                 <th>${labels.get('search.column.package')}</th>
                                 <th>${labels.get('search.column.description')}</th>
-                                <th style="width: 140px;">${labels.get('search.column.source')}</th>
+                                <th>${labels.get('search.column.source')}</th>
                                 <th class="col-control"><span class="visually-hidden">Actions</span></th>
                             </tr>
                         </thead>

@@ -44,39 +44,6 @@ readonly class PackageInfo
     }
 
     /**
-     * Create from Packagist API package details
-     *
-     * @param array<string, mixed> $data
-     */
-    public static function fromPackagistDetails(array $data): self
-    {
-        $package = $data['package'] ?? $data;
-        $versions = $package['versions'] ?? [];
-        $latestVersion = '';
-
-        // Find the latest stable version
-        foreach ($versions as $versionKey => $versionData) {
-            // Skip dev versions
-            if (str_starts_with($versionKey, 'dev-')) {
-                continue;
-            }
-            $latestVersion = $versionKey;
-            break;
-        }
-
-        return new self(
-            name: $package['name'] ?? '',
-            description: $package['description'] ?? '',
-            version: $latestVersion,
-            type: $package['type'] ?? '',
-            url: $package['repository'] ?? '',
-            downloads: (int)($package['downloads']['total'] ?? 0),
-            favers: (int)($package['favers'] ?? 0),
-            source: 'packagist.org',
-        );
-    }
-
-    /**
      * Create from a Composer repository packages.json version entry
      *
      * @param array<string, mixed> $versionData

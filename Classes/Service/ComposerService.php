@@ -121,14 +121,6 @@ class ComposerService
     }
 
     /**
-     * Get project path
-     */
-    public function getProjectPath(): string
-    {
-        return Environment::getProjectPath();
-    }
-
-    /**
      * Check if composer binary is available
      */
     public function isComposerAvailable(): bool
@@ -338,46 +330,6 @@ class ComposerService
     }
 
     /**
-     * Check if a package has an available update
-     *
-     * @return array{hasUpdate: bool, currentVersion: string, latestVersion: string}
-     */
-    public function checkForUpdate(string $packageName): array
-    {
-        $process = $this->createProcess(
-            ['outdated', $packageName, '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-        $process->run();
-
-        $result = [
-            'hasUpdate' => false,
-            'currentVersion' => '',
-            'latestVersion' => '',
-        ];
-
-        if (!$process->isSuccessful()) {
-            return $result;
-        }
-
-        $output = trim($process->getOutput());
-        $data = json_decode($output, true);
-
-        if (is_array($data) && isset($data['installed'])) {
-            foreach ($data['installed'] as $package) {
-                if (($package['name'] ?? '') === $packageName) {
-                    $result['hasUpdate'] = true;
-                    $result['currentVersion'] = $package['version'] ?? '';
-                    $result['latestVersion'] = $package['latest'] ?? '';
-                    break;
-                }
-            }
-        }
-
-        return $result;
-    }
-
-    /**
      * Get the `composer outdated` result, served from the cache frontend
      * when possible.
      *
@@ -560,11 +512,15 @@ class ComposerService
     }
 
     /**
-     * Update a specific package.
+     * Update a package together with its full transitive dependency graph.
+     *
+     * Passes `--with-all-dependencies` so dependencies of dependencies are
+     * bumped within their version constraints — matches what users expect
+     * when they click "Update" on a single package.
      */
     public function updatePackage(string $packageName, bool $dryRun = true): ComposerResult
     {
-        return $this->executeComposerCommand(['update', $packageName], $dryRun);
+        return $this->executeComposerCommand(['update', $packageName, '--with-all-dependencies'], $dryRun);
     }
 
     /**

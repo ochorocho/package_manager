@@ -13,20 +13,6 @@ import { actionBadgeClass } from '@typo3/package-manager/util/format.js';
  * `Modal.advanced({ content: ... })`).
  */
 export function renderDryRunPreview(dryRunData) {
-    const outputStyle = `
-        font-family: var(--typo3-font-family-monospace, monospace);
-        font-size: var(--typo3-font-size-small, 0.875rem);
-        background: var(--typo3-component-bg, #f8f9fa);
-        border: 1px solid var(--typo3-component-border-color, #dee2e6);
-        border-radius: var(--typo3-component-border-radius, 0.25rem);
-        padding: 1rem;
-        max-height: 250px;
-        overflow-y: auto;
-        white-space: pre-wrap;
-        word-break: break-word;
-        line-height: 1.5;
-    `;
-
     const parsed = dryRunData.parsed || {};
     const hasOperations = parsed.operations && parsed.operations.length > 0;
     const hasErrors = parsed.errors && parsed.errors.length > 0;
@@ -44,7 +30,7 @@ export function renderDryRunPreview(dryRunData) {
                     <div class="callout-content">
                         <div class="callout-title">${labels.get('operation.dryRun.command')}</div>
                         <div class="callout-body">
-                            <code style="font-size: 0.9em; word-break: break-all;">${dryRunData.command}</code>
+                            <code class="pm-code-small">${dryRunData.command}</code>
                         </div>
                     </div>
                 </div>
@@ -60,9 +46,9 @@ export function renderDryRunPreview(dryRunData) {
                     <table class="table table-sm table-striped mb-0">
                         <thead>
                             <tr>
-                                <th style="width: 100px;">${labels.get('operation.dryRun.column.action')}</th>
+                                <th>${labels.get('operation.dryRun.column.action')}</th>
                                 <th>${labels.get('operation.dryRun.column.package')}</th>
-                                <th style="width: 180px;">${labels.get('operation.dryRun.column.version')}</th>
+                                <th>${labels.get('operation.dryRun.column.version')}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -136,17 +122,17 @@ export function renderDryRunPreview(dryRunData) {
             ` : nothing}
 
             <details class="mt-3">
-                <summary class="text-muted" style="cursor: pointer;">
+                <summary class="text-muted cursor-pointer">
                     <typo3-backend-icon identifier="actions-code" size="small"></typo3-backend-icon>
                     ${labels.get('operation.dryRun.rawOutput')}
                 </summary>
-                <div style="${outputStyle}" class="mt-2">${dryRunData.output || labels.get('operation.dryRun.noOutput')}</div>
+                <div class="pm-output-block pm-scroll-250 mt-2">${dryRunData.output || labels.get('operation.dryRun.noOutput')}</div>
                 ${dryRunData.errorOutput ? html`
                     <h6 class="mt-2 text-danger">
                         <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
                         ${labels.get('operation.dryRun.errorOutput')}
                     </h6>
-                    <div style="${outputStyle}">${dryRunData.errorOutput}</div>
+                    <div class="pm-output-block pm-scroll-250">${dryRunData.errorOutput}</div>
                 ` : nothing}
             </details>
         </div>
@@ -194,30 +180,18 @@ export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
  * operation.
  */
 export function showOperationErrorModal({ actionLabel, data }) {
-    const outputStyle = `
-        font-family: var(--typo3-font-family-monospace, monospace);
-        font-size: var(--typo3-font-size-small, 0.875rem);
-        background: var(--typo3-component-bg, #f8f9fa);
-        border: 1px solid var(--typo3-component-border-color, #dee2e6);
-        border-radius: var(--typo3-component-border-radius, 0.25rem);
-        padding: 1rem;
-        max-height: 200px;
-        overflow-y: auto;
-        white-space: pre-wrap;
-        word-break: break-word;
-    `;
     Modal.advanced({
         title: labels.get('operation.error.modal.title', [actionLabel]),
         content: html`
             <div>
                 <h5>${labels.get('operation.error.modal.output')}</h5>
-                <div style="${outputStyle}">${data.output || labels.get('operation.dryRun.noOutput')}</div>
+                <div class="pm-output-block pm-scroll-200">${data.output || labels.get('operation.dryRun.noOutput')}</div>
                 ${data.errorOutput ? html`
                     <h5 class="mt-3 text-danger">
                         <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
                         ${labels.get('operation.error.modal.errors')}
                     </h5>
-                    <div style="${outputStyle}">${data.errorOutput}</div>
+                    <div class="pm-output-block pm-scroll-200">${data.errorOutput}</div>
                 ` : nothing}
             </div>
         `,

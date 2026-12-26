@@ -155,7 +155,7 @@ export class DependencyTreePanel extends LitElement {
                             </div>
                         </div>
                     </div>
-                    <div class="card-body" style="max-height: 600px; overflow-y: auto;">
+                    <div class="card-body pm-scroll-600">
                         <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}">
                             ${this.tree.installed.map((pkg) => this.renderTreeNode(pkg, 0))}
                         </div>
@@ -175,14 +175,14 @@ export class DependencyTreePanel extends LitElement {
             ? labels.get(childCount === 1 ? 'dependencyTree.deps.one' : 'dependencyTree.deps.other', [childCount])
             : '';
 
+        // margin-left is data-driven (one rem step per tree depth), so it stays inline.
         return html`
             <div class="dependency-node"
                 style="margin-left: ${indent}rem;"
                 role="treeitem"
                 aria-expanded="${hasChildren ? isExpanded : nothing}"
                 aria-level="${depth + 1}">
-                <div class="d-flex align-items-center py-1 ${hasChildren ? 'dependency-node-expandable' : ''}"
-                    style="${hasChildren ? 'cursor: pointer;' : ''}"
+                <div class="d-flex align-items-center py-1 ${hasChildren ? 'dependency-node-expandable cursor-pointer' : ''}"
                     @click=${hasChildren ? () => this.toggleNode(nodeKey) : nothing}
                     @keydown=${hasChildren
                         ? (e) => {
@@ -199,7 +199,7 @@ export class DependencyTreePanel extends LitElement {
                             size="small"
                             class="me-1 flex-shrink-0"></typo3-backend-icon>
                     ` : html`
-                        <span class="me-1 flex-shrink-0" style="width: 16px; display: inline-block;" aria-hidden="true"></span>
+                        <span class="me-1 flex-shrink-0 pm-tree-spacer" aria-hidden="true"></span>
                     `}
                     <code class="me-2 flex-shrink-0">${pkg.name}</code>
                     <span class="badge badge-default me-2 flex-shrink-0">${pkg.version || ''}</span>
@@ -207,7 +207,7 @@ export class DependencyTreePanel extends LitElement {
                         <span class="badge badge-info me-2 flex-shrink-0">${depsLabel}</span>
                     ` : nothing}
                     ${pkg.description ? html`
-                        <small class="text-muted text-truncate" style="max-width: 400px;">${pkg.description}</small>
+                        <small class="text-muted text-truncate pm-truncate-400">${pkg.description}</small>
                     ` : nothing}
                 </div>
                 ${hasChildren && isExpanded ? html`
