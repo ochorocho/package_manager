@@ -46,7 +46,8 @@ readonly class PackageManagerController
                 ->setTitle($this->labels->get('shell.refresh.title'))
                 ->setShowLabelText(true)
                 ->setIcon($this->iconFactory->getIcon('actions-synchronize'))
-                ->setAttributes(['data-package-manager-refresh' => ''])
+                // An empty value would remove the attribute.
+                ->setAttributes(['data-package-manager-refresh' => 'true'])
         );
 
         $view->assignMultiple([
