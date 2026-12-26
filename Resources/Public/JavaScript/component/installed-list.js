@@ -7,10 +7,10 @@ import labels from '~labels/package_manager.module';
 import {
     fetchInstalledPackages,
     fetchOutdatedPackages,
-} from '@typo3/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
-import { showPackageDetails } from '@typo3/package-manager/util/package-details-modal.js';
-import { EVENTS } from '@typo3/package-manager/util/constants.js';
+} from '@ochorocho/package-manager/api/package-api.js';
+import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { showPackageDetails } from '@ochorocho/package-manager/util/package-details-modal.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 
 /**
  * `<typo3-package-manager-installed-list>`
@@ -40,9 +40,11 @@ export class InstalledList extends LitElement {
         this.outdated = {};
         this.loading = false;
         this.loadingUpdates = false;
-        this.busy = false;
+        this.busy = isBusy();
+        this._onBusyChanged = () => {
+            this.busy = isBusy();
+        };
         this._onOperationCompleted = () => {
-            this.busy = false;
             this.refresh();
         };
     }
@@ -54,12 +56,14 @@ export class InstalledList extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refresh();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     async refresh({ force = false } = {}) {
@@ -94,12 +98,10 @@ export class InstalledList extends LitElement {
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
         await runOperation('update', packageName, 'Update');
     }
 
     async handleRemove(packageName) {
-        this.busy = true;
         await runOperation('remove', packageName, 'Remove');
     }
 
@@ -182,7 +184,7 @@ export class InstalledList extends LitElement {
         const outdatedInfo = this.outdated[pkg.name];
         const hasUpdate = outdatedInfo !== undefined;
         const latestVersion = outdatedInfo?.latest ?? null;
-        const disabled = this.busy || isBusy();
+        const disabled = this.busy;
         return html`
             <tr>
                 <td>

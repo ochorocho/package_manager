@@ -85,7 +85,7 @@ class RepositoryService
     public function addRepository(string $name, string $type, string $url): ComposerResult
     {
         $cliResult = $this->composerService->runComposer(
-            ['config', 'repositories.' . $name, $type, $url, '--no-interaction', '--no-ansi'],
+            ['config', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name, $type, $url],
             self::COMMAND_TIMEOUT
         );
 
@@ -111,7 +111,7 @@ class RepositoryService
     public function removeRepository(string $name): ComposerResult
     {
         $cliResult = $this->composerService->runComposer(
-            ['config', '--unset', 'repositories.' . $name, '--no-interaction', '--no-ansi'],
+            ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
             self::COMMAND_TIMEOUT
         );
 
@@ -252,7 +252,8 @@ class RepositoryService
      */
     public function setAuth(string $type, string $host, array $credentials): ComposerResult
     {
-        $args = ['config'];
+        // "--": a password may start with a dash and is not an option.
+        $args = ['config', '--no-interaction', '--no-ansi', '--'];
 
         switch ($type) {
             case 'http-basic':
@@ -312,9 +313,6 @@ class RepositoryService
                 );
         }
 
-        $args[] = '--no-interaction';
-        $args[] = '--no-ansi';
-
         // Build display command — mask credentials
         $displayCommand = 'composer config ' . $type . '.' . $host . ' ***';
 
@@ -350,7 +348,7 @@ class RepositoryService
         }
 
         $cliResult = $this->composerService->runComposer(
-            ['config', '--unset', $configKey . '.' . $host, '--no-interaction', '--no-ansi'],
+            ['config', '--unset', '--no-interaction', '--no-ansi', '--', $configKey . '.' . $host],
             self::COMMAND_TIMEOUT
         );
 

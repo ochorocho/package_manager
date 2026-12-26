@@ -199,19 +199,20 @@
             <trans-unit id="operation.dryRun.mayFail"><source>The dry run indicates this operation may fail. Proceed with caution.</source></trans-unit>
             <trans-unit id="operation.dryRun.rawOutput"><source>Show raw composer output</source></trans-unit>
             <trans-unit id="operation.dryRun.noOutput"><source>No output</source></trans-unit>
-            <trans-unit id="operation.dryRun.errorOutput"><source>Error Output</source></trans-unit>
             <trans-unit id="operation.error.modal.title"><source>%s Failed</source></trans-unit>
             <trans-unit id="operation.error.modal.output"><source>Output</source></trans-unit>
-            <trans-unit id="operation.error.modal.errors"><source>Errors</source></trans-unit>
             <trans-unit id="operation.modal.close"><source>Close</source></trans-unit>
 
             <!-- Operation notifications -->
             <trans-unit id="operation.progress.title"><source>In Progress</source></trans-unit>
-            <trans-unit id="operation.progress.message"><source>%sing %s...</source></trans-unit>
+            <trans-unit id="operation.progress.message"><source>%s: %s. This can take a few minutes.</source></trans-unit>
             <trans-unit id="operation.success.default"><source>%s completed successfully</source></trans-unit>
             <trans-unit id="operation.success.setupAndCache"><source>%s completed. Extension setup and cache flush successful.</source></trans-unit>
             <trans-unit id="operation.success.setupOnly"><source>%s completed. Extension setup successful, cache flush had warnings.</source></trans-unit>
             <trans-unit id="operation.success.setupWarn"><source>%s completed. Extension setup had warnings (check logs).</source></trans-unit>
+            <trans-unit id="operation.success.cacheWarn"><source>%s completed, but the TYPO3 caches could not be flushed.</source></trans-unit>
+            <trans-unit id="operation.setupFailed.title"><source>Extension setup failed</source></trans-unit>
+            <trans-unit id="operation.setupFailed.message"><source>The packages are installed, but "typo3 extension:setup" failed. Fix the cause and run the command again.</source></trans-unit>
             <trans-unit id="operation.failure.message"><source>%s failed: %s</source></trans-unit>
             <trans-unit id="operation.failure.unknown"><source>Unknown error</source></trans-unit>
             <trans-unit id="operation.failure.generic"><source>%s failed</source></trans-unit>

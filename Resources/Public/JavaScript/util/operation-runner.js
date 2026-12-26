@@ -1,26 +1,28 @@
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { postOperation } from '@typo3/package-manager/api/package-api.js';
-import { EVENTS } from '@typo3/package-manager/util/constants.js';
+import { postOperation } from '@ochorocho/package-manager/api/package-api.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
+    joinOutput,
     showDryRunModal,
     showOperationErrorModal,
-} from '@typo3/package-manager/util/operation-modal.js';
+} from '@ochorocho/package-manager/util/operation-modal.js';
 
 /**
  * Single shared lock so concurrent components can't double-trigger an
- * operation. The DOM is the source of truth — child components disable
- * their action buttons based on the `package-manager-operation-busy`
- * attribute on `<html>`.
+ * operation. The attribute on `<html>` is the source of truth — child
+ * components read it via `isBusy()` and re-render on `EVENTS.BUSY_CHANGED`.
+ * The server has its own lock for other tabs and users.
  */
 const BUSY_ATTR = 'data-package-manager-busy';
 
-function setBusy(busy) {
+function setBusy(busy, message = '') {
     if (busy) {
         document.documentElement.setAttribute(BUSY_ATTR, '');
     } else {
         document.documentElement.removeAttribute(BUSY_ATTR);
     }
+    document.dispatchEvent(new CustomEvent(EVENTS.BUSY_CHANGED, { detail: { message } }));
 }
 
 export function isBusy() {
@@ -52,7 +54,7 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
 
     try {
         const dryRunData = await postOperation(kind, {
-            package: allPackages.join(' '),
+            packages: allPackages,
             dryRun: true,
         });
 
@@ -61,20 +63,16 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
             return false;
         }
 
-        Notification.info(
-            labels.get('operation.progress.title'),
-            labels.get('operation.progress.message', [actionLabel, displayName]),
-            0,
-        );
+        setBusy(true, labels.get('operation.progress.message', [actionLabel, displayName]));
 
         const data = await postOperation(kind, {
-            package: allPackages.join(' '),
+            packages: allPackages,
             dryRun: false,
             confirmed: true,
         });
 
         if (data.status === 'ok') {
-            Notification.success(labels.get('notification.success'), buildSuccessMessage(actionLabel, data));
+            notifySuccess(actionLabel, data);
             document.dispatchEvent(
                 new CustomEvent(EVENTS.OPERATION_COMPLETED, {
                     detail: { kind, packageName, additionalPackages, success: true },
@@ -83,10 +81,14 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
             return true;
         }
 
-        showOperationErrorModal({ actionLabel, data });
+        showOperationErrorModal({
+            title: labels.get('operation.error.modal.title', [actionLabel]),
+            message: data.parsed?.summary,
+            output: joinOutput(data),
+        });
         Notification.error(
             labels.get('notification.error'),
-            labels.get('operation.failure.message', [actionLabel, data.errorOutput || labels.get('operation.failure.unknown')]),
+            labels.get('operation.failure.message', [actionLabel, data.parsed?.errors?.[0] || labels.get('operation.failure.unknown')]),
         );
         document.dispatchEvent(
             new CustomEvent(EVENTS.OPERATION_COMPLETED, {
@@ -96,16 +98,49 @@ export async function runOperation(kind, packageName, actionLabel, additionalPac
         return false;
     } catch (error) {
         console.error('Operation failed:', error);
-        Notification.error(labels.get('notification.error'), labels.get('operation.failure.generic', [actionLabel]));
+        Notification.error(
+            labels.get('notification.error'),
+            await resolveErrorMessage(error) || labels.get('operation.failure.generic', [actionLabel]),
+        );
         return false;
     } finally {
         setBusy(false);
     }
 }
 
+/**
+ * AjaxRequest rejects with the response for HTTP errors, e.g. when another
+ * operation is still running. Returns the server's message, if there is one.
+ */
+async function resolveErrorMessage(error) {
+    try {
+        return (await error.resolve()).message;
+    } catch {
+        return undefined;
+    }
+}
+
+function notifySuccess(actionLabel, data) {
+    const message = buildSuccessMessage(actionLabel, data);
+    if (data.extensionSetupSuccess && data.cacheFlushSuccess) {
+        Notification.success(labels.get('notification.success'), message);
+        return;
+    }
+    Notification.warning(labels.get('notification.warning'), message);
+    if (!data.extensionSetupSuccess) {
+        showOperationErrorModal({
+            title: labels.get('operation.setupFailed.title'),
+            message: labels.get('operation.setupFailed.message'),
+            output: data.extensionSetupOutput,
+        });
+    }
+}
+
 function buildSuccessMessage(actionLabel, data) {
     if (!data.extensionSetupRan) {
-        return labels.get('operation.success.default', [actionLabel]);
+        return data.cacheFlushSuccess
+            ? labels.get('operation.success.default', [actionLabel])
+            : labels.get('operation.success.cacheWarn', [actionLabel]);
     }
     const setupOk = data.extensionSetupSuccess;
     const cacheOk = data.cacheFlushSuccess !== false;

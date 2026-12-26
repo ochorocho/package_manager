@@ -13,8 +13,11 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
  *
  *   1. Run the composer command (require / update / remove)
  *   2. On a successful real run (not a dry run), run `typo3 extension:setup`
- *      to register newly installed extensions, then `typo3 cache:flush` to
- *      drop stale caches.
+ *      after an install or update, then `typo3 cache:flush` in any case.
+ *
+ * If extension:setup fails, the packages stay installed: a rollback could
+ * fail as well and leave the instance in an unknown state. The result carries
+ * the failure, so the user can fix the cause and run the command again.
  *
  * Each step's output is appended to a single combined output string that
  * the AJAX layer ships back to the JS client. Returns a typed result so
@@ -23,12 +26,7 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
  */
 final readonly class PackageOperationOrchestrator
 {
-    /**
-     * Operations whose successful real run triggers extension:setup +
-     * cache:flush. Removing a package does not need extension:setup but
-     * still benefits from a cache flush.
-     */
-    private const POST_INSTALL_KINDS = ['require', 'update'];
+    private const EXTENSION_SETUP_KINDS = ['require', 'update'];
 
     public function __construct(
         private ComposerService $composerService,
@@ -38,13 +36,20 @@ final readonly class PackageOperationOrchestrator
 
     /**
      * @param 'require'|'update'|'remove' $kind
+     * @param list<string> $packages
      */
-    public function execute(string $kind, string $package, bool $dryRun): OperationResult
+    public function execute(string $kind, array $packages, bool $dryRun): OperationResult
     {
+        if (!$dryRun) {
+            // Finish all steps, even if the browser or proxy gives up waiting.
+            ignore_user_abort(true);
+            set_time_limit(0);
+        }
+
         $composerResult = match ($kind) {
-            'require' => $this->composerService->requirePackage($package, $dryRun),
-            'update' => $this->composerService->updatePackage($package, $dryRun),
-            'remove' => $this->composerService->removePackage($package, $dryRun),
+            'require' => $this->composerService->requirePackages($packages, $dryRun),
+            'update' => $this->composerService->updatePackages($packages, $dryRun),
+            'remove' => $this->composerService->removePackages($packages, $dryRun),
         };
 
         $output = $composerResult->output;
@@ -56,18 +61,18 @@ final readonly class PackageOperationOrchestrator
             // cached `composer outdated` snapshot is stale.
             $this->cache->flushByTag(ComposerService::CACHE_TAG_OUTDATED);
 
-            if (in_array($kind, self::POST_INSTALL_KINDS, true)) {
+            if (in_array($kind, self::EXTENSION_SETUP_KINDS, true)) {
                 $extensionSetup = $this->composerService->runExtensionSetup();
                 $output .= $this->formatStep('Extension Setup', $extensionSetup);
-
-                $cacheFlush = $this->composerService->flushCache();
-                $output .= $this->formatStep('Cache Flush', $cacheFlush);
             }
+
+            $cacheFlush = $this->composerService->flushCache();
+            $output .= $this->formatStep('Cache Flush', $cacheFlush);
         }
 
         return new OperationResult(
             kind: $kind,
-            package: $package,
+            packages: $packages,
             composer: $composerResult,
             extensionSetup: $extensionSetup,
             cacheFlush: $cacheFlush,

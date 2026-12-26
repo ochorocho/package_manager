@@ -3,7 +3,7 @@ import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { fetchDependencyTree } from '@typo3/package-manager/api/composer-api.js';
+import { fetchDependencyTree } from '@ochorocho/package-manager/api/composer-api.js';
 
 /**
  * `<typo3-package-manager-dependency-tree>`

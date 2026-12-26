@@ -9,9 +9,9 @@ import labels from '~labels/package_manager.module';
 import {
     fetchSuggestions,
     searchPackages,
-} from '@typo3/package-manager/api/package-api.js';
-import { runOperation, isBusy } from '@typo3/package-manager/util/operation-runner.js';
-import { EVENTS, SEARCH_DEBOUNCE_MS } from '@typo3/package-manager/util/constants.js';
+} from '@ochorocho/package-manager/api/package-api.js';
+import { runOperation, isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
+import { EVENTS, SEARCH_DEBOUNCE_MS } from '@ochorocho/package-manager/util/constants.js';
 
 const MAX_VISIBLE_PAGES = 5;
 
@@ -47,10 +47,12 @@ export class SearchPanel extends LitElement {
         this.page = 1;
         this.totalPages = 0;
         this.loading = false;
-        this.busy = false;
+        this.busy = isBusy();
+        this._onBusyChanged = () => {
+            this.busy = isBusy();
+        };
         this._debounceHandle = null;
         this._onOperationCompleted = (event) => {
-            this.busy = false;
             if (event.detail?.success && this.query.length >= 2) {
                 this.performSearch(this.page);
             }
@@ -64,11 +66,13 @@ export class SearchPanel extends LitElement {
     connectedCallback() {
         super.connectedCallback();
         document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         if (this._debounceHandle !== null) {
             clearTimeout(this._debounceHandle);
         }
@@ -118,14 +122,12 @@ export class SearchPanel extends LitElement {
             suggestData = await fetchSuggestions(packageName);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
-            this.busy = true;
             await runOperation('require', packageName, 'Install');
             return;
         }
         const hasSuggestions =
             suggestData?.status === 'ok' && Object.keys(suggestData.suggestions || {}).length > 0;
         if (!hasSuggestions) {
-            this.busy = true;
             await runOperation('require', packageName, 'Install');
             return;
         }
@@ -133,7 +135,6 @@ export class SearchPanel extends LitElement {
     }
 
     async handleUpdate(packageName) {
-        this.busy = true;
         await runOperation('update', packageName, 'Update');
     }
 
@@ -179,7 +180,6 @@ export class SearchPanel extends LitElement {
                         const checked = root.querySelectorAll('.suggestion-checkbox:checked');
                         const selected = Array.from(checked).map((cb) => cb.value);
                         modal.hideModal();
-                        this.busy = true;
                         await runOperation('require', packageName, 'Install', selected);
                     },
                 },
@@ -198,7 +198,7 @@ export class SearchPanel extends LitElement {
     }
 
     renderSearchBar() {
-        const disabled = this.busy || isBusy();
+        const disabled = this.busy;
         return html`
             <div class="mb-4">
                 <div class="input-group">
@@ -309,7 +309,7 @@ export class SearchPanel extends LitElement {
     }
 
     renderRow(pkg) {
-        const disabled = this.busy || isBusy();
+        const disabled = this.busy;
         return html`
             <tr>
                 <td>

@@ -3,14 +3,14 @@ import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { fetchRepositoriesAndAuth } from '@typo3/package-manager/api/repository-api.js';
-import { EVENTS } from '@typo3/package-manager/util/constants.js';
+import { fetchRepositoriesAndAuth } from '@ochorocho/package-manager/api/repository-api.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import {
     openAddRepositoryModal,
     openRemoveRepositoryModal,
     openSetAuthModal,
     openRemoveAuthModal,
-} from '@typo3/package-manager/modal/repository-modals.js';
+} from '@ochorocho/package-manager/modal/repository-modals.js';
 
 /**
  * `<typo3-package-manager-repositories>`

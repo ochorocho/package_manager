@@ -4,7 +4,7 @@ import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
-import { fetchPackageInfo } from '@typo3/package-manager/api/package-api.js';
+import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
 
 function formatDate(isoDate) {
     if (!isoDate) {

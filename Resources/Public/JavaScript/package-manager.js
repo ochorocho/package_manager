@@ -11,20 +11,20 @@
  * The TYPO3 project - inspiring people to share!
  */
 
-import { html, LitElement } from 'lit';
+import { html, LitElement, nothing } from 'lit';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
-import { clearCaches } from '@typo3/package-manager/api/composer-api.js';
-import { EVENTS, TAB_IDS } from '@typo3/package-manager/util/constants.js';
-import { isBusy } from '@typo3/package-manager/util/operation-runner.js';
+import { clearCaches } from '@ochorocho/package-manager/api/composer-api.js';
+import { EVENTS, TAB_IDS } from '@ochorocho/package-manager/util/constants.js';
+import { isBusy } from '@ochorocho/package-manager/util/operation-runner.js';
 // Side-effect imports — register the per-tab child custom elements.
-import '@typo3/package-manager/component/composer-info.js';
-import '@typo3/package-manager/component/dependency-tree.js';
-import '@typo3/package-manager/component/installed-list.js';
-import '@typo3/package-manager/component/repositories-panel.js';
-import '@typo3/package-manager/component/search-panel.js';
+import '@ochorocho/package-manager/component/composer-info.js';
+import '@ochorocho/package-manager/component/dependency-tree.js';
+import '@ochorocho/package-manager/component/installed-list.js';
+import '@ochorocho/package-manager/component/repositories-panel.js';
+import '@ochorocho/package-manager/component/search-panel.js';
 
 /**
  * `<typo3-package-manager>` — shell custom element for the Package
@@ -38,11 +38,29 @@ import '@typo3/package-manager/component/search-panel.js';
 export class PackageManager extends LitElement {
     static properties = {
         activeTab: { type: String, state: true },
+        progressMessage: { type: String, state: true },
+        busy: { type: Boolean, state: true },
     };
 
     constructor() {
         super();
         this.activeTab = TAB_IDS.INSTALLED;
+        this.progressMessage = '';
+        this.busy = isBusy();
+        this._onBusyChanged = (event) => {
+            this.busy = isBusy();
+            this.progressMessage = event.detail.message;
+        };
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
     }
 
     createRenderRoot() {
@@ -67,6 +85,7 @@ export class PackageManager extends LitElement {
         return html`
             <div class="package-manager">
                 ${this.renderHeader()}
+                <div role="status">${this.progressMessage ? this.renderProgress() : nothing}</div>
                 ${this.renderContent()}
             </div>
         `;
@@ -85,11 +104,25 @@ export class PackageManager extends LitElement {
                     </ul>
                     <div>
                         <button type="button" class="btn btn-default btn-sm" title="${labels.get('shell.refresh.title')}"
-                            @click=${() => this.handleRefresh()} ?disabled=${isBusy()}>
+                            @click=${() => this.handleRefresh()} ?disabled=${this.busy}>
                             <typo3-backend-icon identifier="actions-refresh" size="small"></typo3-backend-icon>
                             ${labels.get('shell.refresh')}
                         </button>
                     </div>
+                </div>
+            </div>
+        `;
+    }
+
+    renderProgress() {
+        return html`
+            <div class="callout callout-info mb-3">
+                <div class="callout-icon">
+                    <typo3-backend-spinner size="small"></typo3-backend-spinner>
+                </div>
+                <div class="callout-content">
+                    <div class="callout-title">${labels.get('operation.progress.title')}</div>
+                    <div class="callout-body">${this.progressMessage}</div>
                 </div>
             </div>
         `;

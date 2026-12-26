@@ -7,24 +7,18 @@ namespace Ochorocho\PackageManager\Service;
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\CliRunner;
 use Ochorocho\PackageManager\Dto\ComposerResult;
-use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
+use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Process\ExecutableFinder;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
-use TYPO3\CMS\Core\Http\RequestFactory;
-use TYPO3\CMS\Core\Utility\GeneralUtility;
 
 /**
- * Service for executing composer operations
+ * Runs Composer commands and reads the installed packages
  *
- * Handles binary resolution, process execution, and all composer commands.
  * Safety measures: always --no-interaction, --no-ansi, dry-run by default.
  */
 class ComposerService
 {
-    private const COMPOSER_DOWNLOAD_URL = 'https://getcomposer.org/download/latest-stable/composer.phar';
-    private const COMPOSER_SHA256_URL = 'https://getcomposer.org/download/latest-stable/composer.phar.sha256sum';
     private const OPERATION_TIMEOUT = 300; // 5 minutes
     // `composer outdated` queries every package's remote registry. It stays
     // slow even with a warm cache; the frontend calls it via the cached
@@ -38,102 +32,14 @@ class ComposerService
      */
     public const COMPOSER_OUTDATED_TTL = 900;
     public const CACHE_TAG_OUTDATED = 'composer_outdated';
-
-    private ?string $resolvedBinaryPath = null;
+    private const TYPO3_PACKAGE_TYPES = ['typo3-cms-extension', 'typo3-cms-framework'];
 
     public function __construct(
-        private readonly RequestFactory $requestFactory,
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
         private readonly CliRunner $cliRunner,
+        private readonly ComposerBinaryProvider $binaryProvider,
     ) {}
-
-    /**
-     * Resolve the composer binary path
-     *
-     * Resolution order:
-     * 1. composer in PATH, unless it is a shell wrapper
-     * 2. composer.phar in project root
-     * 3. composer.phar in bin-dir
-     * 4. Download composer.phar to bin-dir (with SHA-256 verification)
-     *
-     * @throws ComposerNotFoundException
-     */
-    public function resolveComposerBinary(): string
-    {
-        if ($this->resolvedBinaryPath !== null) {
-            return $this->resolvedBinaryPath;
-        }
-
-        // 1. Check for composer in PATH
-        $composerInPath = (new ExecutableFinder())->find('composer');
-        if ($composerInPath !== null && CliRunner::isPhpScript($composerInPath)) {
-            $this->resolvedBinaryPath = $composerInPath;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 2. Check for composer.phar in project root
-        $projectRoot = Environment::getProjectPath();
-        $pharInRoot = $projectRoot . '/composer.phar';
-        if (CliRunner::isPhpScript($pharInRoot)) {
-            $this->resolvedBinaryPath = $pharInRoot;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 3. Check in bin-dir
-        $binDir = $this->getBinDir();
-        $pharInBin = $binDir . '/composer.phar';
-        if (CliRunner::isPhpScript($pharInBin)) {
-            $this->resolvedBinaryPath = $pharInBin;
-            return $this->resolvedBinaryPath;
-        }
-
-        // 4. Download composer.phar to bin-dir
-        $this->downloadComposer($pharInBin);
-        $this->resolvedBinaryPath = $pharInBin;
-        return $this->resolvedBinaryPath;
-    }
-
-    /**
-     * Get composer version string
-     */
-    public function getComposerVersion(): string
-    {
-        $cliResult = $this->runComposer(['--version'], self::INFO_TIMEOUT);
-
-        if (!$cliResult->success) {
-            return 'Unknown';
-        }
-
-        // Parse version from output like "Composer version 2.7.1 2024-02-09 15:26:28"
-        $output = trim($cliResult->output);
-        if (preg_match('/Composer version ([^\s]+)/', $output, $matches)) {
-            return $matches[1];
-        }
-
-        return $output;
-    }
-
-    /**
-     * Get PHP version
-     */
-    public function getPhpVersion(): string
-    {
-        return PHP_VERSION;
-    }
-
-    /**
-     * Check if composer binary is available
-     */
-    public function isComposerAvailable(): bool
-    {
-        try {
-            $this->resolveComposerBinary();
-            return true;
-        } catch (ComposerNotFoundException) {
-            return false;
-        }
-    }
 
     /**
      * Get detailed composer binary information for the UI
@@ -149,13 +55,15 @@ class ComposerService
      */
     public function getComposerBinaryInfo(): array
     {
-        $binaryPath = $this->resolveComposerBinary();
+        $versionOutput = trim($this->runComposer(['--version'], self::INFO_TIMEOUT)->output);
+        // "Composer version 2.7.1 2024-02-09 15:26:28"
+        $version = preg_match('/Composer version (\S+)/', $versionOutput, $matches) === 1 ? $matches[1] : 'Unknown';
 
         return [
-            'binaryPath' => $binaryPath,
-            'resolutionMethod' => $this->getResolutionMethod($binaryPath),
-            'version' => $this->getComposerVersion(),
-            'fullVersionOutput' => $this->getFullVersionOutput(),
+            'binaryPath' => $this->binaryProvider->getPath(),
+            'resolutionMethod' => $this->binaryProvider->getResolutionMethod(),
+            'version' => $version,
+            'fullVersionOutput' => $versionOutput,
             'composerHome' => $this->getComposerHome(),
             'projectPath' => Environment::getProjectPath(),
         ];
@@ -182,13 +90,8 @@ class ComposerService
             'platform' => [],
         ];
 
-        // Check if lock file is up-to-date via composer validate
         if ($diagnostics['lockFile']) {
-            $cliResult = $this->runComposer(
-                ['validate', '--no-interaction', '--no-ansi'],
-                self::INFO_TIMEOUT
-            );
-            $diagnostics['lockFresh'] = $cliResult->success;
+            $diagnostics['lockFresh'] = $this->isLockFileFresh();
         }
 
         // Get platform info
@@ -203,7 +106,7 @@ class ComposerService
                 foreach ($data['installed'] as $pkg) {
                     $name = $pkg['name'] ?? '';
                     $version = $pkg['version'] ?? '';
-                    if (!empty($name)) {
+                    if ($name !== '') {
                         $diagnostics['platform'][$name] = $version;
                     }
                 }
@@ -213,23 +116,21 @@ class ComposerService
         return $diagnostics;
     }
 
-    private function getResolutionMethod(string $binaryPath): string
+    /**
+     * "composer validate" also fails for other problems in composer.json, so
+     * only its lock file message counts.
+     */
+    private function isLockFileFresh(): bool
     {
-        $projectPath = Environment::getProjectPath();
-
-        if ($binaryPath === $projectPath . '/composer.phar') {
-            return 'Project root (composer.phar)';
+        $cliResult = $this->runComposer(
+            ['validate', '--no-check-publish', '--no-check-all', '--no-interaction', '--no-ansi'],
+            self::INFO_TIMEOUT
+        );
+        if ($cliResult->success) {
+            return true;
         }
-        if (str_starts_with($binaryPath, $this->getBinDir())) {
-            return 'Bin directory (composer.phar)';
-        }
-        return 'System PATH';
-    }
-
-    private function getFullVersionOutput(): string
-    {
-        $cliResult = $this->runComposer(['--version'], self::INFO_TIMEOUT);
-        return trim($cliResult->output);
+        return $cliResult->exitCode === 2
+            && !str_contains($cliResult->output . $cliResult->errorOutput, 'lock file is not up to date');
     }
 
     private function getComposerHome(): string
@@ -289,8 +190,6 @@ class ComposerService
         return $packages;
     }
 
-    private const TYPO3_PACKAGE_TYPES = ['typo3-cms-extension', 'typo3-cms-framework'];
-
     /**
      * Get all installed TYPO3 packages (extensions + framework modules).
      *
@@ -306,25 +205,14 @@ class ComposerService
     }
 
     /**
-     * Get detailed info about a specific package
+     * Get detailed info about an installed package
      *
      * @return array<string, mixed>
+     * @throws ComposerCommandFailedException
      */
     public function getPackageInfo(string $packageName): array
     {
-        $cliResult = $this->runComposer(
-            ['show', $packageName, '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-
-        if (!$cliResult->success) {
-            return [];
-        }
-
-        $output = trim($cliResult->output);
-        $data = json_decode($output, true);
-
-        return is_array($data) ? $data : [];
+        return $this->runComposerJson(['show', $packageName]);
     }
 
     /**
@@ -335,6 +223,7 @@ class ComposerService
      * naturally invalidates — and tagged so the orchestrator can flush
      * after an explicit mutation.
      *
+     * @throws ComposerCommandFailedException
      * @return array<string, array{current: string, latest: string, latestStatus: string}>
      */
     public function getOutdatedPackagesCached(bool $force = false): array
@@ -370,30 +259,17 @@ class ComposerService
      * from request handlers unless you specifically want to bypass the
      * cache frontend).
      *
+     * @throws ComposerCommandFailedException
      * @return array<string, array{current: string, latest: string, latestStatus: string}>
      */
     public function getOutdatedPackages(): array
     {
-        $cliResult = $this->runComposer(
-            ['outdated', '--format=json', '--no-interaction', '--no-ansi'],
-            self::INFO_TIMEOUT
-        );
-
-        if (!$cliResult->success) {
-            return [];
-        }
-
-        $output = trim($cliResult->output);
-        $data = json_decode($output, true);
-
-        if (!is_array($data) || !isset($data['installed'])) {
-            return [];
-        }
+        $data = $this->runComposerJson(['outdated']);
 
         $outdated = [];
-        foreach ($data['installed'] as $package) {
+        foreach ($data['installed'] ?? [] as $package) {
             $name = $package['name'] ?? '';
-            if (empty($name)) {
+            if ($name === '') {
                 continue;
             }
             $outdated[$name] = [
@@ -413,24 +289,11 @@ class ComposerService
      *
      * @param bool $directOnly When true, show only direct dependencies
      * @return array<string, mixed> Dependency tree structure
+     * @throws ComposerCommandFailedException
      */
     public function getDependencyTree(bool $directOnly = false): array
     {
-        $args = ['show', '-t', '--format=json', '--no-interaction', '--no-ansi'];
-        if ($directOnly) {
-            $args[] = '--direct';
-        }
-
-        $cliResult = $this->runComposer($args, self::INFO_TIMEOUT);
-
-        if (!$cliResult->success) {
-            return [];
-        }
-
-        $output = trim($cliResult->output);
-        $data = json_decode($output, true);
-
-        return is_array($data) ? $data : [];
+        return $this->runComposerJson($directOnly ? ['show', '-t', '--direct'] : ['show', '-t']);
     }
 
     /**
@@ -472,43 +335,40 @@ class ComposerService
      */
     private function getTypo3Binary(): string
     {
-        $binDir = $this->getBinDir();
-        return $binDir . '/typo3';
+        return $this->binaryProvider->getBinDir() . '/typo3';
     }
 
     /**
      * Require (install) one or more packages.
      *
-     * @param string $packageNames Space-separated list of package names, or a single package name
+     * @param list<string> $packageNames
      * @param bool $dryRun When true, only simulates the operation
      */
-    public function requirePackage(string $packageNames, bool $dryRun = true): ComposerResult
+    public function requirePackages(array $packageNames, bool $dryRun = true): ComposerResult
     {
-        $packages = array_values(array_filter(
-            array_map('trim', explode(' ', $packageNames)),
-            static fn(string $p): bool => $p !== ''
-        ));
-        return $this->executeComposerCommand(['require', ...$packages], $dryRun);
+        return $this->executeComposerCommand(['require', ...$packageNames], $dryRun);
     }
 
     /**
-     * Update a package together with its full transitive dependency graph.
+     * Update packages together with their full transitive dependency graph.
      *
      * Passes `--with-all-dependencies` so dependencies of dependencies are
      * bumped within their version constraints — matches what users expect
      * when they click "Update" on a single package.
+     *
+     * @param list<string> $packageNames
      */
-    public function updatePackage(string $packageName, bool $dryRun = true): ComposerResult
+    public function updatePackages(array $packageNames, bool $dryRun = true): ComposerResult
     {
-        return $this->executeComposerCommand(['update', $packageName, '--with-all-dependencies'], $dryRun);
+        return $this->executeComposerCommand(['update', ...$packageNames, '--with-all-dependencies'], $dryRun);
     }
 
     /**
-     * Remove a package.
+     * @param list<string> $packageNames
      */
-    public function removePackage(string $packageName, bool $dryRun = true): ComposerResult
+    public function removePackages(array $packageNames, bool $dryRun = true): ComposerResult
     {
-        return $this->executeComposerCommand(['remove', $packageName], $dryRun);
+        return $this->executeComposerCommand(['remove', ...$packageNames], $dryRun);
     }
 
     /**
@@ -552,131 +412,26 @@ class ComposerService
     }
 
     /**
-     * Parse composer output to extract structured information for UI display
+     * Run a Composer command that returns JSON
      *
-     * Since composer's require/update/remove don't support --format=json,
-     * we parse the text output with regex to extract key information.
-     *
-     * @return array{
-     *     operations: list<array{action: string, package: string, version: string, newVersion?: string}>,
-     *     warnings: list<string>,
-     *     errors: list<string>,
-     *     summary: string
-     * }
+     * @param list<string> $arguments
+     * @return array<string, mixed>
+     * @throws ComposerCommandFailedException
      */
-    public function parseComposerOutput(string $output, string $errorOutput): array
+    private function runComposerJson(array $arguments): array
     {
-        $result = [
-            'operations' => [],
-            'warnings' => [],
-            'errors' => [],
-            'summary' => '',
-        ];
-
-        // Parse operations from output
-        // Pattern: "- Installing vendor/package (v1.2.3)"
-        // Pattern: "- Updating vendor/package (v1.0.0 => v2.0.0)"
-        // Pattern: "- Removing vendor/package (v1.2.3)"
-        // Pattern: "- Downgrading vendor/package (v2.0.0 => v1.0.0)"
-        preg_match_all(
-            '/- (Installing|Updating|Removing|Downgrading) ([^\s]+) \(([^)]+)\)/i',
-            $output,
-            $matches,
-            PREG_SET_ORDER
+        $cliResult = $this->runComposer(
+            [...$arguments, '--format=json', '--no-interaction', '--no-ansi'],
+            self::INFO_TIMEOUT
         );
-
-        foreach ($matches as $match) {
-            $operation = [
-                'action' => strtolower($match[1]),
-                'package' => $match[2],
-                'version' => $match[3],
-            ];
-
-            // For updates/downgrades, split version info (e.g., "v1.0.0 => v2.0.0")
-            if (str_contains($match[3], '=>')) {
-                [$old, $new] = array_map('trim', explode('=>', $match[3]));
-                $operation['version'] = $old;
-                $operation['newVersion'] = $new;
-            }
-
-            $result['operations'][] = $operation;
-        }
-
-        // Extract warnings from output
-        preg_match_all('/^(?:Warning|warning): (.+)$/m', $output . "\n" . $errorOutput, $warnings);
-        $result['warnings'] = $warnings[1] ?? [];
-
-        // Parse common error patterns into user-friendly messages
-        $combinedOutput = $output . "\n" . $errorOutput;
-
-        if (preg_match('/Could not find (a version of )?package ([^\s]+) matching/', $combinedOutput, $m)) {
-            $result['errors'][] = sprintf(
-                'Package "%s" was not found or has no version matching your constraints.',
-                $m[2]
+        $data = $cliResult->success ? json_decode($cliResult->output, true) : null;
+        if (!is_array($data)) {
+            throw new ComposerCommandFailedException(
+                sprintf('"composer %s" failed: %s', $arguments[0], trim($cliResult->errorOutput)),
+                1798318002
             );
         }
-
-        if (preg_match('/Package ([^\s]+) is not installed/', $combinedOutput, $m)) {
-            $result['errors'][] = sprintf('Package "%s" is not currently installed.', $m[1]);
-        }
-
-        if (preg_match('/requires ([^\s]+) ([^\s]+) but ([^\s]+) is installed/', $combinedOutput, $m)) {
-            $result['errors'][] = sprintf(
-                'Version conflict: requires %s %s, but %s is installed.',
-                $m[1],
-                $m[2],
-                $m[3]
-            );
-        }
-
-        if (str_contains($combinedOutput, 'Your requirements could not be resolved')) {
-            $result['errors'][] = 'Dependency conflict: The package requirements cannot be satisfied with your current dependencies.';
-        }
-
-        if (str_contains($combinedOutput, 'minimum-stability')) {
-            $result['errors'][] = 'Stability issue: The package requires a different stability level (e.g., dev, alpha, beta) than your project allows.';
-        }
-
-        if (preg_match('/requires php ([^\s]+) but your php version \(([^)]+)\)/', $combinedOutput, $m)) {
-            $result['errors'][] = sprintf(
-                'PHP version mismatch: Package requires PHP %s, but you have PHP %s.',
-                $m[1],
-                $m[2]
-            );
-        }
-
-        if (str_contains($combinedOutput, 'Authentication required')) {
-            $result['errors'][] = 'Authentication required: This package requires authentication. Please configure your Composer auth.json.';
-        }
-
-        if (str_contains($combinedOutput, 'Could not fetch') || str_contains($combinedOutput, 'Failed to download')) {
-            $result['errors'][] = 'Network error: Failed to download package. Please check your internet connection and try again.';
-        }
-
-        // Generate summary
-        $opCount = count($result['operations']);
-        $warningCount = count($result['warnings']);
-        $errorCount = count($result['errors']);
-
-        if ($errorCount > 0) {
-            $result['summary'] = sprintf('%d issue(s) found that prevent this operation.', $errorCount);
-        } elseif ($opCount > 0) {
-            $actions = array_count_values(array_column($result['operations'], 'action'));
-            $parts = [];
-            foreach (['installing' => 'install', 'updating' => 'update', 'removing' => 'remove', 'downgrading' => 'downgrade'] as $action => $verb) {
-                if (isset($actions[$action])) {
-                    $parts[] = sprintf('%d to %s', $actions[$action], $verb);
-                }
-            }
-            $result['summary'] = 'Packages: ' . implode(', ', $parts) . '.';
-            if ($warningCount > 0) {
-                $result['summary'] .= sprintf(' (%d warning%s)', $warningCount, $warningCount > 1 ? 's' : '');
-            }
-        } else {
-            $result['summary'] = 'No changes required.';
-        }
-
-        return $result;
+        return $data;
     }
 
     /**
@@ -686,7 +441,7 @@ class ComposerService
      */
     public function runComposer(array $arguments, int $timeout): CliResult
     {
-        return $this->cliRunner->run($this->resolveComposerBinary(), $arguments, $timeout, $this->getEnvironment());
+        return $this->cliRunner->run($this->binaryProvider->getPath(), $arguments, $timeout, $this->getEnvironment());
     }
 
     /**
@@ -706,97 +461,9 @@ class ComposerService
 
         // Disable ANSI colors
         $env['NO_COLOR'] = '1';
+        // Keep error messages on one line, so they can be parsed
+        $env['COLUMNS'] = '1000';
 
         return $env;
-    }
-
-    /**
-     * Get the composer bin-dir
-     */
-    private function getBinDir(): string
-    {
-        $projectPath = Environment::getProjectPath();
-        $composerJson = $projectPath . '/composer.json';
-
-        if (file_exists($composerJson)) {
-            $content = file_get_contents($composerJson);
-            if ($content !== false) {
-                $data = json_decode($content, true);
-                if (is_array($data) && isset($data['config']['bin-dir'])) {
-                    return $projectPath . '/' . $data['config']['bin-dir'];
-                }
-            }
-        }
-
-        // Default bin-dir
-        return $projectPath . '/vendor/bin';
-    }
-
-    /**
-     * Download composer.phar with SHA-256 verification
-     *
-     * @throws ComposerNotFoundException
-     */
-    private function downloadComposer(string $targetPath): void
-    {
-        $targetDir = dirname($targetPath);
-        if (!is_dir($targetDir)) {
-            GeneralUtility::mkdir_deep($targetDir);
-        }
-
-        try {
-            // Download composer.phar
-            $response = $this->requestFactory->request(self::COMPOSER_DOWNLOAD_URL, 'GET', [
-                'timeout' => 60,
-            ]);
-
-            if ($response->getStatusCode() !== 200) {
-                throw new ComposerNotFoundException(
-                    'Failed to download composer.phar: HTTP ' . $response->getStatusCode(),
-                    1700000001
-                );
-            }
-
-            $pharContent = $response->getBody()->getContents();
-
-            // Download and verify SHA-256
-            $sha256Response = $this->requestFactory->request(self::COMPOSER_SHA256_URL, 'GET', [
-                'timeout' => 30,
-            ]);
-
-            if ($sha256Response->getStatusCode() === 200) {
-                $sha256Content = trim($sha256Response->getBody()->getContents());
-                // Format is "sha256hash  filename" - extract just the hash
-                $expectedHash = explode(' ', $sha256Content)[0];
-                $actualHash = hash('sha256', $pharContent);
-
-                if ($expectedHash !== $actualHash) {
-                    throw new ComposerNotFoundException(
-                        'SHA-256 verification failed for downloaded composer.phar',
-                        1700000002
-                    );
-                }
-            }
-
-            // Write the file
-            if (file_put_contents($targetPath, $pharContent) === false) {
-                throw new ComposerNotFoundException(
-                    'Failed to write composer.phar to ' . $targetPath,
-                    1700000003
-                );
-            }
-
-            // Make executable
-            chmod($targetPath, 0755);
-        } catch (\Throwable $e) {
-            if ($e instanceof ComposerNotFoundException) {
-                throw $e;
-            }
-            throw new ComposerNotFoundException(
-                'Failed to download composer: ' . $e->getMessage(),
-                1700000004,
-                $e
-            );
-        }
     }
 }

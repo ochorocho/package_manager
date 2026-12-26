@@ -26,7 +26,7 @@ readonly class PackageManagerController
         // The frontend resolves its labels via `import labels from
         // '~labels/package_manager.module'` (TYPO3 v14 virtual import)
         // — no `addInlineLanguageLabelFile` call needed here.
-        $this->pageRenderer->loadJavaScriptModule('@typo3/package-manager/package-manager.js');
+        $this->pageRenderer->loadJavaScriptModule('@ochorocho/package-manager/package-manager.js');
         $this->pageRenderer->addCssFile('EXT:package_manager/Resources/Public/Css/package-manager.css');
 
         $view->assign('phpBinary', $this->phpBinaryProvider->get());

@@ -3,7 +3,14 @@ import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
-import { actionBadgeClass } from '@typo3/package-manager/util/format.js';
+import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
+
+/**
+ * Composer writes most of its regular output to stderr, so both belong together.
+ */
+export function joinOutput({ output, errorOutput }) {
+    return [errorOutput, output].filter(Boolean).join('\n').trim();
+}
 
 /**
  * Render the dry-run preview Lit template for a composer operation.
@@ -126,14 +133,7 @@ export function renderDryRunPreview(dryRunData) {
                     <typo3-backend-icon identifier="actions-code" size="small"></typo3-backend-icon>
                     ${labels.get('operation.dryRun.rawOutput')}
                 </summary>
-                <div class="pm-output-block pm-scroll-250 mt-2">${dryRunData.output || labels.get('operation.dryRun.noOutput')}</div>
-                ${dryRunData.errorOutput ? html`
-                    <h6 class="mt-2 text-danger">
-                        <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
-                        ${labels.get('operation.dryRun.errorOutput')}
-                    </h6>
-                    <div class="pm-output-block pm-scroll-250">${dryRunData.errorOutput}</div>
-                ` : nothing}
+                <div class="pm-output-block pm-scroll-250 mt-2">${joinOutput(dryRunData) || labels.get('operation.dryRun.noOutput')}</div>
             </details>
         </div>
     `;
@@ -141,12 +141,14 @@ export function renderDryRunPreview(dryRunData) {
 
 /**
  * Open the dry-run preview modal and resolve to either 'confirm' or 'cancel'
- * once the user chooses. The caller handles what to do on confirm (typically
- * call the operation again with `dryRun: false`).
+ * once the user chooses. Closing it in any other way counts as 'cancel'. The
+ * caller handles what to do on confirm (typically call the operation again
+ * with `dryRun: false`).
  */
 export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
     return new Promise((resolve) => {
-        Modal.advanced({
+        let choice = 'cancel';
+        const modal = Modal.advanced({
             title: labels.get('operation.dryRun.title', [actionLabel, displayName]),
             content: renderDryRunPreview(dryRunData),
             size: Modal.sizes.large,
@@ -156,43 +158,34 @@ export function showDryRunModal({ dryRunData, actionLabel, displayName }) {
                     text: labels.get('modal.button.cancel'),
                     btnClass: 'btn-default',
                     name: 'cancel',
-                    trigger: (_e, modal) => {
-                        modal.hideModal();
-                        resolve('cancel');
-                    },
+                    trigger: (_e, modal) => modal.hideModal(),
                 },
                 {
                     text: labels.get('operation.dryRun.confirmButton', [actionLabel]),
                     btnClass: dryRunData.success ? 'btn-primary' : 'btn-warning',
                     name: 'confirm',
                     trigger: (_e, modal) => {
+                        choice = 'confirm';
                         modal.hideModal();
-                        resolve('confirm');
                     },
                 },
             ],
         });
+        modal.addEventListener('typo3-modal-hidden', () => resolve(choice), { once: true });
     });
 }
 
 /**
- * Open a simple error modal showing the raw composer output for a failed
- * operation.
+ * Open a modal showing the raw output of a failed command.
  */
-export function showOperationErrorModal({ actionLabel, data }) {
+export function showOperationErrorModal({ title, message, output }) {
     Modal.advanced({
-        title: labels.get('operation.error.modal.title', [actionLabel]),
+        title,
         content: html`
             <div>
+                ${message ? html`<p>${message}</p>` : nothing}
                 <h5>${labels.get('operation.error.modal.output')}</h5>
-                <div class="pm-output-block pm-scroll-200">${data.output || labels.get('operation.dryRun.noOutput')}</div>
-                ${data.errorOutput ? html`
-                    <h5 class="mt-3 text-danger">
-                        <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
-                        ${labels.get('operation.error.modal.errors')}
-                    </h5>
-                    <div class="pm-output-block pm-scroll-200">${data.errorOutput}</div>
-                ` : nothing}
+                <div class="pm-output-block pm-scroll-200">${output || labels.get('operation.dryRun.noOutput')}</div>
             </div>
         `,
         size: Modal.sizes.medium,

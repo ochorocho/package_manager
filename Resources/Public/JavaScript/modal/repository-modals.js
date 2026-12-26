@@ -9,12 +9,12 @@ import {
     removeRepository,
     setAuth,
     removeAuth,
-} from '@typo3/package-manager/api/repository-api.js';
+} from '@ochorocho/package-manager/api/repository-api.js';
 import {
     AUTH_TYPES,
     AUTH_TYPE_DEFAULT_HOSTS,
     findAuthType,
-} from '@typo3/package-manager/util/auth-types.js';
+} from '@ochorocho/package-manager/util/auth-types.js';
 
 const REPO_NAME_PATTERN = /^[a-zA-Z0-9_-]+$/;
 

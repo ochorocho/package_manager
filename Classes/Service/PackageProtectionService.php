@@ -38,7 +38,8 @@ class PackageProtectionService
      */
     public function isProtected(string $packageName): bool
     {
-        return in_array($packageName, $this->getProtectedPackages(), true);
+        // Composer treats package names as case-insensitive.
+        return in_array(strtolower($packageName), $this->getProtectedPackages(), true);
     }
 
     /**
@@ -52,7 +53,7 @@ class PackageProtectionService
 
         // Add packages from extension configuration
         $additionalProtected = $this->getAdditionalProtectedPackages();
-        if (!empty($additionalProtected)) {
+        if ($additionalProtected !== []) {
             $protected = array_merge($protected, $additionalProtected);
         }
 
@@ -68,15 +69,15 @@ class PackageProtectionService
     {
         try {
             $config = $this->extensionConfiguration->get('package_manager');
-            $protectedString = $config['protectedPackages'] ?? '';
+            $protectedString = (string)($config['protectedPackages'] ?? '');
 
-            if (empty($protectedString)) {
+            if ($protectedString === '') {
                 return [];
             }
 
             // Split by comma and clean up each entry
             $packages = array_map(
-                fn(string $pkg): string => trim($pkg),
+                fn(string $pkg): string => strtolower(trim($pkg)),
                 explode(',', $protectedString)
             );
 
