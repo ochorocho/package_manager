@@ -47,7 +47,8 @@ class PackagistService
     {
         $page = max(1, $page);
         $data = $this->repositoryService->isPackagistEnabled() ? $this->getCached(
-            $this->buildCacheKey('search', $query, (string)$page, $type),
+            // Not "search", which older versions used for another format.
+            $this->buildCacheKey('results', $query, (string)$page, $type),
             'packagist_search',
             self::PACKAGIST_SEARCH_URL . '?' . http_build_query([
                 'q' => $query,
