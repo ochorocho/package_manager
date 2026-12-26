@@ -109,11 +109,13 @@ final class RepositoryServiceTest extends UnitTestCase
     }
 
     #[Test]
-    public function successOfComposerWithoutAChangeIsAnError(): void
+    public function unknownRepositoryNeverReachesComposer(): void
     {
         $this->writeComposerJson([]);
+        $composerService = $this->createMock(ComposerService::class);
+        $composerService->expects(self::never())->method('runComposer');
 
-        $result = $this->createSubject(new CliResult(true, '', '', 0))->removeRepository('unknown');
+        $result = (new RepositoryService($composerService, new EnglishLabels()))->removeRepository('unknown');
 
         self::assertFalse($result->success);
         self::assertStringContainsString('unknown', $result->errorOutput);

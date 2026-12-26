@@ -92,6 +92,9 @@ class RepositoryService
     public function removeRepository(string $name): ComposerResult
     {
         $before = $this->listRepositories();
+        if (!in_array($name, array_column($before, 'name'), true)) {
+            return $this->failure($this->labels->get('error.repositoryNotFound', $name));
+        }
         $cliResult = $this->composerService->runComposer(
             ['config', '--unset', '--no-interaction', '--no-ansi', '--', 'repositories.' . $name],
             self::COMMAND_TIMEOUT
@@ -101,8 +104,9 @@ class RepositoryService
 
         if (!$isRemoved) {
             try {
-                $isRemoved = $this->removeRepositoryFromComposerJson($name);
-                $errorOutput = $isRemoved ? '' : $this->labels->get('error.repositoryNotFound', $name);
+                $this->removeRepositoryFromComposerJson($name);
+                $isRemoved = true;
+                $errorOutput = '';
             } catch (\RuntimeException $e) {
                 $errorOutput = $e->getMessage();
             }
@@ -118,12 +122,8 @@ class RepositoryService
         );
     }
 
-    private function removeRepositoryFromComposerJson(string $name): bool
+    private function removeRepositoryFromComposerJson(string $name): void
     {
-        if (!in_array($name, array_column($this->listRepositories(), 'name'), true)) {
-            return false;
-        }
-
         JsonFile::inProject('composer.json')->change(function (\stdClass $data) use ($name): void {
             $isList = is_array($data->repositories);
             $repositories = array_filter(
@@ -134,8 +134,6 @@ class RepositoryService
             );
             $data->repositories = $isList ? array_values($repositories) : (object)$repositories;
         });
-
-        return true;
     }
 
     /**
