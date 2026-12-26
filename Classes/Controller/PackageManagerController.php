@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Controller;
 
+use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
@@ -16,6 +17,7 @@ readonly class PackageManagerController
     public function __construct(
         private ModuleTemplateFactory $moduleTemplateFactory,
         private PageRenderer $pageRenderer,
+        private PhpBinaryProvider $phpBinaryProvider,
     ) {}
 
     public function handleRequest(ServerRequestInterface $request): ResponseInterface
@@ -26,6 +28,8 @@ readonly class PackageManagerController
         // — no `addInlineLanguageLabelFile` call needed here.
         $this->pageRenderer->loadJavaScriptModule('@typo3/package-manager/package-manager.js');
         $this->pageRenderer->addCssFile('EXT:package_manager/Resources/Public/Css/package-manager.css');
+
+        $view->assign('phpBinary', $this->phpBinaryProvider->get());
 
         return $view->renderResponse('PackageManager/Index');
     }

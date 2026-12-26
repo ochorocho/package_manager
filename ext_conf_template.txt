@@ -1,2 +1,5 @@
 # cat=basic; type=string; label=Additional protected packages (comma-separated package names that cannot be removed)
 protectedPackages =
+
+# cat=basic; type=string; label=PHP CLI binary (absolute path used to run Composer and the TYPO3 CLI, leave empty to detect it)
+phpBinary =

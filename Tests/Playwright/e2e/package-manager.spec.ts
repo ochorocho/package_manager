@@ -66,10 +66,19 @@ test.describe('Package Manager module', () => {
         await expect(
             backend.contentFrame.locator('.card-title', { hasText: /Composer Binary/i })
         ).toBeVisible({ timeout: 60000 });
-        await expect(backend.contentFrame.locator('text=PHP Version')).toBeVisible();
+        await expect(backend.contentFrame.getByText('PHP Version (web)')).toBeVisible();
         await expect(
             backend.contentFrame.locator('.card-title', { hasText: /Diagnostics/i })
         ).toBeVisible();
+    });
+
+    test('Composer Info tab shows the PHP CLI binary', async ({ backend }) => {
+        await backend.contentFrame.getByRole('tab', { name: /Composer Info/i }).click();
+
+        const card = backend.contentFrame.locator('.card', { hasText: 'PHP Version (CLI)' });
+        await expect(card).toBeVisible({ timeout: 60000 });
+        await expect(card.getByText('detected', { exact: true })).toBeVisible();
+        await expect(card.locator('dt:has-text("PHP CLI Path") + dd code')).toHaveText(/php/);
     });
 
     test('Composer Info tab lists protected packages', async ({ backend }) => {
