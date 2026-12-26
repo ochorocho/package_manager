@@ -64,9 +64,12 @@ export async function fetchPackageInfo(packageName) {
     return response.resolve();
 }
 
-export async function fetchSuggestions(packageName) {
+/**
+ * @param isPublic whether packagist.org lists the package, its name is not sent there otherwise
+ */
+export async function fetchSuggestions(packageName, isPublic) {
     const response = await new AjaxRequest(url('suggestions'))
-        .withQueryArguments({ package: packageName })
+        .withQueryArguments({ package: packageName, isPublic: isPublic ? '1' : '0' })
         .get();
     return response.resolve();
 }

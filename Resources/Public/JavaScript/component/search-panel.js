@@ -155,10 +155,10 @@ export class SearchPanel extends LitElement {
         }
     }
 
-    async handleInstall(packageName) {
+    async handleInstall(packageName, isPublic) {
         let suggestData;
         try {
-            suggestData = await fetchSuggestions(packageName);
+            suggestData = await fetchSuggestions(packageName, isPublic);
         } catch (error) {
             console.error('Failed to fetch suggestions:', error);
             await runOperation('require', [packageName], { options: { dev: this.dev } });
@@ -396,7 +396,7 @@ export class SearchPanel extends LitElement {
                         ` : html`
                             <button type="button" class="btn btn-primary"
                                 aria-label="${labels.get('action.require.of', [pkg.name])}"
-                                @click=${() => this.handleInstall(pkg.name)} ?disabled=${disabled}>
+                                @click=${() => this.handleInstall(pkg.name, pkg._source === 'packagist.org')} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-download" size="small"></typo3-backend-icon>
                                 ${labels.get('search.action.install')}
                             </button>

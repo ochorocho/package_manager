@@ -47,12 +47,45 @@ final class RepositoryServiceTest extends UnitTestCase
             'keyed' => ['type' => 'vcs', 'url' => 'https://example.com/a.git'],
             'packagist.org' => false,
             0 => ['name' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
+            1 => ['packagist.org' => false],
         ]);
 
         self::assertSame([
             ['name' => 'keyed', 'type' => 'vcs', 'url' => 'https://example.com/a.git'],
             ['name' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
         ], $this->createSubject()->listRepositories());
+    }
+
+    /**
+     * @return array<string, array{array<int|string, mixed>, bool}>
+     */
+    public static function packagistSettings(): array
+    {
+        $mirror = ['type' => 'composer', 'url' => 'https://mirror.example.com'];
+        $packagist = ['type' => 'composer', 'url' => 'https://repo.packagist.org'];
+
+        return [
+            'default' => [[], true],
+            'other repository' => [['mirror' => $mirror], true],
+            'disabled by key' => [['packagist.org' => false], false],
+            'disabled by old key' => [['packagist' => false], false],
+            'disabled in a list' => [[$mirror, ['packagist.org' => false]], false],
+            'replaced by key' => [['packagist.org' => $mirror], false],
+            'replaced in a list' => [[['name' => 'packagist.org', ...$mirror]], false],
+            'added again' => [['packagist.org' => false, 'public' => $packagist], true],
+        ];
+    }
+
+    /**
+     * @param array<int|string, mixed> $repositories
+     */
+    #[Test]
+    #[DataProvider('packagistSettings')]
+    public function packagistCanBeDisabled(array $repositories, bool $expected): void
+    {
+        $this->writeComposerJson($repositories);
+
+        self::assertSame($expected, $this->createSubject()->isPackagistEnabled());
     }
 
     #[Test]

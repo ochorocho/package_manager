@@ -28,8 +28,8 @@ use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\LicenseService;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
+use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
-use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -51,7 +51,7 @@ class PackageManagerAjaxController
 {
     public function __construct(
         private readonly ComposerService $composerService,
-        private readonly PackagistService $packagistService,
+        private readonly PackageDetailsService $packageDetailsService,
         private readonly PackageProtectionService $protectionService,
         private readonly RepositoryService $repositoryService,
         private readonly PackageSearchService $packageSearchService,
@@ -181,7 +181,7 @@ class PackageManagerAjaxController
 
         return $this->respond(function () use ($packageName): JsonResponse {
             $info = $this->composerService->getPackageInfo($packageName);
-            $info['availableVersions'] = $this->packagistService->getPackageVersions($packageName);
+            $info['availableVersions'] = $this->packageDetailsService->getVersions($packageName);
 
             return new JsonResponse([
                 'status' => 'ok',
@@ -555,14 +555,15 @@ class PackageManagerAjaxController
      */
     public function getPackageSuggestions(ServerRequestInterface $request): ResponseInterface
     {
-        $packageName = RequestInput::fromQuery($request)->getString('package');
+        $input = RequestInput::fromQuery($request);
+        $packageName = $input->getString('package');
         if (!PackageName::isValid($packageName)) {
             return $this->invalidPackageNameResponse();
         }
 
         // Leaves out suggested PHP extensions ("ext-gd"), Composer can't install them.
         $suggestions = array_filter(
-            $this->packagistService->getPackageSuggestions($packageName),
+            $this->packageDetailsService->getSuggestions($packageName, $input->getBool('isPublic')),
             static fn(string $name): bool => PackageName::isValid($name),
             ARRAY_FILTER_USE_KEY
         );

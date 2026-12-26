@@ -172,6 +172,7 @@ class ComposerService
                 'version' => $package['version'] ?? '',
                 'description' => $package['description'] ?? '',
                 'type' => $package['type'] ?? '',
+                'isFromPackagist' => str_starts_with((string)($package['notification-url'] ?? ''), 'https://packagist.org/'),
             ];
         }
 
@@ -205,6 +206,22 @@ class ComposerService
         $info['support'] = array_map(WebLink::sanitize(...), (array)($info['support'] ?? []));
 
         return $info;
+    }
+
+    /**
+     * Details and all versions of a package, also if it is not installed.
+     * Composer asks the repositories in their order and stops at the first with the package.
+     *
+     * @return array<mixed>
+     * @throws ComposerCommandFailedException
+     */
+    public function getAvailablePackage(string $packageName): array
+    {
+        return $this->getCached(
+            'available_' . md5($packageName),
+            false,
+            fn(): array => $this->runComposerJson(['show', '--all', $packageName])
+        );
     }
 
     /**

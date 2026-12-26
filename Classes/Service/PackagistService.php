@@ -27,6 +27,7 @@ class PackagistService
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
         private readonly LoggerInterface $logger,
+        private readonly RepositoryService $repositoryService,
     ) {}
 
     /**
@@ -42,6 +43,10 @@ class PackagistService
      */
     public function search(string $query, int $page = 1, string $type = ''): array
     {
+        if (!$this->repositoryService->isPackagistEnabled()) {
+            return $this->emptySearchResult($page);
+        }
+
         $cacheKey = $this->buildCacheKey('search', $query, (string)$page, $type);
 
         // Check cache first
