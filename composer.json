@@ -21,6 +21,7 @@
         "friendsofphp/php-cs-fixer": "^3.64",
         "phpstan/phpstan": "^2.0",
         "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^11.5",
         "typo3/coding-standards": "^0.8",
         "typo3/testing-framework": "^9.0"
     },
@@ -38,10 +39,5 @@
         "typo3/cms": {
             "extension-key": "package_manager"
         }
-    },
-    "scripts": {
-        "ci:php:stan": "phpstan analyse --no-progress",
-        "ci:php:cs": "php-cs-fixer fix --dry-run --diff",
-        "fix:php:cs": "php-cs-fixer fix"
     }
 }

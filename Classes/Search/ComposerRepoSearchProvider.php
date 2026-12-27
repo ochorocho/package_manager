@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Search;
 
+use GuzzleHttp\Psr7\Uri;
+use GuzzleHttp\Psr7\UriResolver;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
@@ -112,7 +114,6 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
      */
     private function fetchViaProviderIncludes(array $rootData): array
     {
-        $baseUrl = $this->resolveBaseUrl();
         $providerIncludes = $rootData['provider-includes'] ?? [];
         $metadataUrl = $rootData['metadata-url'] ?? null;
 
@@ -120,7 +121,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
         $packageNames = [];
         foreach ($providerIncludes as $urlTemplate => $hashData) {
             $sha = $hashData['sha256'] ?? '';
-            $providerUrl = $baseUrl . '/' . str_replace('%hash%', $sha, $urlTemplate);
+            $providerUrl = $this->resolveUrl(str_replace('%hash%', $sha, $urlTemplate));
 
             $providers = $this->fetchJson($providerUrl)['providers'] ?? [];
             if (is_array($providers)) {
@@ -136,7 +137,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
 
         // Step 2: Fetch metadata for each package via metadata-url (p2/)
         if (is_string($metadataUrl)) {
-            return $this->fetchPackageMetadata($packageNames, $metadataUrl, $baseUrl);
+            return $this->fetchPackageMetadata($packageNames, $metadataUrl);
         }
 
         // Fallback: return packages with names only (no metadata-url available)
@@ -153,14 +154,13 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
      */
     private function fetchViaMetadataUrl(string $metadataUrl, array $packageNames): array
     {
-        $baseUrl = $this->resolveBaseUrl();
         $names = array_filter($packageNames, 'is_string');
 
         if ($names === []) {
             return [];
         }
 
-        return $this->fetchPackageMetadata($names, $metadataUrl, $baseUrl);
+        return $this->fetchPackageMetadata($names, $metadataUrl);
     }
 
     /**
@@ -169,19 +169,12 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
      * @param list<string> $packageNames
      * @return list<PackageInfo>
      */
-    private function fetchPackageMetadata(array $packageNames, string $metadataUrlTemplate, string $baseUrl): array
+    private function fetchPackageMetadata(array $packageNames, string $metadataUrlTemplate): array
     {
         $packages = [];
 
         foreach ($packageNames as $packageName) {
-            // Build the metadata URL: replace %package% placeholder
-            $metadataUrl = str_replace('%package%', $packageName, $metadataUrlTemplate);
-
-            // Handle relative URLs
-            if (!str_starts_with($metadataUrl, 'http')) {
-                $metadataUrl = $baseUrl . '/' . ltrim($metadataUrl, '/');
-            }
-
+            $metadataUrl = $this->resolveUrl(str_replace('%package%', $packageName, $metadataUrlTemplate));
             // p2/ response format: { "packages": { "vendor/name": { "version": {...}, ... } } }
             $pkgVersions = $this->fetchMetadata($metadataUrl)['packages'][$packageName] ?? [];
             if (!is_array($pkgVersions) || $pkgVersions === []) {
@@ -292,23 +285,11 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
     }
 
     /**
-     * Resolve the base URL for building provider/metadata URLs
-     *
-     * Given a configured URL like:
-     *   https://source.b13.run/api/v4/group/5/-/packages/composer/packages.json
-     * Returns:
-     *   https://source.b13.run
-     *
-     * Provider-includes and metadata-url paths from GitLab are absolute paths
-     * starting with /api/v4/..., so we need just the scheme + host.
+     * Repositories use absolute URLs, absolute paths ("/api/v4/...") or paths
+     * relative to packages.json ("p/%hash%.json", GitLab)
      */
-    private function resolveBaseUrl(): string
+    private function resolveUrl(string $reference): string
     {
-        $parsed = parse_url($this->url);
-        $scheme = $parsed['scheme'] ?? 'https';
-        $host = $parsed['host'] ?? '';
-        $port = isset($parsed['port']) ? ':' . $parsed['port'] : '';
-
-        return $scheme . '://' . $host . $port;
+        return (string)UriResolver::resolve(new Uri($this->resolvePackagesJsonUrl()), new Uri($reference));
     }
 }

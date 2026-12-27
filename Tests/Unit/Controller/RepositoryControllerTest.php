@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Controller;
 
 use Ochorocho\PackageManager\Controller\RepositoryController;
+use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\RepositoryService;
@@ -31,6 +32,39 @@ final class RepositoryControllerTest extends UnitTestCase
         $response = $this->createSubject($repositoryService)->{$action}((new ServerRequest())->withParsedBody($body));
 
         self::assertSame(400, $response->getStatusCode());
+    }
+
+    /**
+     * The form is built from the types, values of auth.json never leave the server.
+     */
+    #[Test]
+    public function repositoriesAreListedWithTheTypesOfCredentials(): void
+    {
+        $repositoryService = self::createStub(RepositoryService::class);
+        $repositoryService->method('listAuth')->willReturn([['host' => 'example.com', 'type' => 'bearer']]);
+
+        $data = json_decode((string)$this->createSubject($repositoryService)->getRepositories(new ServerRequest())->getBody(), true);
+
+        self::assertSame([['host' => 'example.com', 'type' => 'bearer']], $data['auth']);
+        self::assertContains('gitlab-token', array_column($data['authTypes'], 'value'));
+    }
+
+    #[Test]
+    #[TestWith([true, 'ok'])]
+    #[TestWith([false, 'error'])]
+    public function resultOfAChangeIsReported(bool $success, string $status): void
+    {
+        $repositoryService = $this->createMock(RepositoryService::class);
+        $repositoryService->expects(self::once())->method('setAuth')
+            ->with('bearer', 'example.com', ['token' => 'secret'])
+            ->willReturn(new ComposerResult($success, '', 'Reason', $success ? 0 : 1, false));
+
+        $body = (string)$this->createSubject($repositoryService)
+            ->setAuth((new ServerRequest())->withParsedBody(['type' => 'bearer', 'host' => 'example.com', 'credentials' => ['token' => 'secret']]))
+            ->getBody();
+
+        self::assertSame([$status, 'Reason'], [json_decode($body, true)['status'], json_decode($body, true)['errorOutput']]);
+        self::assertStringNotContainsString('secret', $body);
     }
 
     private function createSubject(RepositoryService $repositoryService): RepositoryController
