@@ -6,13 +6,18 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
-use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
+use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\DiagnosisService;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class DiagnosisServiceTest extends UnitTestCase
 {
+    protected bool $backupEnvironment = true;
+
     #[Test]
     public function unmetRequirementsAreAResultDespiteTheExitCode(): void
     {
@@ -77,11 +82,63 @@ final class DiagnosisServiceTest extends UnitTestCase
         $this->createSubject(new CliResult(false, '', 'No PHP', 1))->diagnose();
     }
 
+    #[Test]
+    #[TestWith([0, '', true])]
+    #[TestWith([2, 'name : The property name is required', true])]
+    #[TestWith([2, "# Lock file errors\n- The lock file is not up to date with the latest changes in composer.json", false])]
+    #[TestWith([1, 'The command was stopped after 120 seconds.', false])]
+    public function onlyLockFileProblemsMakeTheLockFileOutdated(int $exitCode, string $errorOutput, bool $expected): void
+    {
+        $this->createProject(['composer.lock' => '']);
+
+        $diagnostics = $this->createSubject(new CliResult($exitCode === 0, '', $errorOutput, $exitCode))->getComposerDiagnostics();
+
+        self::assertSame($expected, $diagnostics['lockFresh']);
+    }
+
+    #[Test]
+    public function platformPackagesAreListed(): void
+    {
+        $json = '{"platform":[{"name":"php","version":"8.3.37"},{"name":"ext-curl","version":"8.3.37"}]}';
+
+        self::assertSame(
+            ['php' => '8.3.37', 'ext-curl' => '8.3.37'],
+            $this->createSubject(new CliResult(true, $json, '', 0))->getComposerDiagnostics()['platform']
+        );
+    }
+
+    /**
+     * @param array<string, string> $files Path => content
+     */
+    private function createProject(array $files): void
+    {
+        $projectPath = Environment::getVarPath() . '/tests/project-' . bin2hex(random_bytes(4));
+        $this->testFilesToDelete[] = $projectPath;
+        foreach ($files as $path => $content) {
+            $folder = dirname($projectPath . '/' . $path);
+            if (!is_dir($folder)) {
+                mkdir($folder, 0777, true);
+            }
+            file_put_contents($projectPath . '/' . $path, $content);
+        }
+        Environment::initialize(
+            Environment::getContext(),
+            true,
+            true,
+            $projectPath,
+            $projectPath . '/public',
+            Environment::getVarPath(),
+            Environment::getConfigPath(),
+            Environment::getCurrentScript(),
+            'UNIX'
+        );
+    }
+
     private function createSubject(CliResult $result): DiagnosisService
     {
-        $composerService = self::createStub(ComposerService::class);
-        $composerService->method('runComposer')->willReturn($result);
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('run')->willReturn($result);
 
-        return new DiagnosisService($composerService);
+        return new DiagnosisService($composer, self::createStub(ComposerBinaryProvider::class));
     }
 }

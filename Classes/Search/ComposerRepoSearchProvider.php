@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
 use Psr\Log\LoggerInterface;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
@@ -44,52 +45,27 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
         return self::LIFETIME;
     }
 
-    /**
-     * Fetch and parse packages.json from the Composer repository
-     *
-     * @return list<PackageInfo>
-     */
     protected function loadPackages(): array
     {
-        $packagesUrl = $this->resolvePackagesJsonUrl();
+        $data = $this->fetchJson($this->resolvePackagesJsonUrl());
 
-        try {
-            $data = $this->fetchJson($packagesUrl);
-            if ($data === null) {
-                return [];
-            }
-
-            // Try inline packages first (Satis-style)
-            $packagesData = $data['packages'] ?? [];
-            if (is_array($packagesData) && $packagesData !== []) {
-                return $this->parseInlinePackages($packagesData);
-            }
-
-            // Lazy-loading: try provider-includes (Composer v1 compat, used by GitLab)
-            if (isset($data['provider-includes']) && is_array($data['provider-includes'])) {
-                return $this->fetchViaProviderIncludes($data);
-            }
-
-            // Lazy-loading: try metadata-url with available-packages list
-            if (isset($data['metadata-url']) && isset($data['available-packages']) && is_array($data['available-packages'])) {
-                return $this->fetchViaMetadataUrl($data['metadata-url'], $data['available-packages']);
-            }
-
-            $this->logger->info('Composer repository has no packages and no provider-includes', [
-                'url' => $packagesUrl,
-                'repository' => $this->name,
-                'keys' => array_keys($data),
-            ]);
-
-            return [];
-        } catch (\Throwable $e) {
-            $this->logger->error('Failed to fetch Composer repository', [
-                'exception' => $e->getMessage(),
-                'url' => $packagesUrl,
-                'repository' => $this->name,
-            ]);
-            return [];
+        // Inline packages (Satis)
+        $packages = $data['packages'] ?? [];
+        if (is_array($packages) && $packages !== []) {
+            return $this->parseInlinePackages($packages);
         }
+        // Lists of names (Composer v1, GitLab)
+        if (is_array($data['provider-includes'] ?? null)) {
+            return $this->fetchViaProviderIncludes($data);
+        }
+        if (is_string($data['metadata-url'] ?? null)) {
+            if (!is_array($data['available-packages'] ?? null)) {
+                throw new SearchFailedException('The repository does not list its packages', 1798332001);
+            }
+            return $this->fetchViaMetadataUrl($data['metadata-url'], $data['available-packages']);
+        }
+
+        return [];
     }
 
     /**
@@ -97,6 +73,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
      *
      * Format: { "vendor/name": { "version": { ...metadata } } }
      *
+     * @param array<mixed> $packagesData
      * @return list<PackageInfo>
      */
     private function parseInlinePackages(array $packagesData): array
@@ -130,6 +107,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
      * 2. Fetch each provider file → get list of package names
      * 3. Use metadata-url (p2/%package%.json) to fetch metadata per package
      *
+     * @param array<mixed> $rootData
      * @return list<PackageInfo>
      */
     private function fetchViaProviderIncludes(array $rootData): array
@@ -144,12 +122,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
             $sha = $hashData['sha256'] ?? '';
             $providerUrl = $baseUrl . '/' . str_replace('%hash%', $sha, $urlTemplate);
 
-            $providerData = $this->fetchJson($providerUrl);
-            if ($providerData === null) {
-                continue;
-            }
-
-            $providers = $providerData['providers'] ?? [];
+            $providers = $this->fetchJson($providerUrl)['providers'] ?? [];
             if (is_array($providers)) {
                 foreach (array_keys($providers) as $name) {
                     $packageNames[] = (string)$name;
@@ -209,9 +182,8 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
                 $metadataUrl = $baseUrl . '/' . ltrim($metadataUrl, '/');
             }
 
-            $metaData = $this->fetchJson($metadataUrl);
             // p2/ response format: { "packages": { "vendor/name": { "version": {...}, ... } } }
-            $pkgVersions = $metaData['packages'][$packageName] ?? [];
+            $pkgVersions = $this->fetchMetadata($metadataUrl)['packages'][$packageName] ?? [];
             if (!is_array($pkgVersions) || $pkgVersions === []) {
                 $packages[] = PackageInfo::named($packageName, $this->name);
                 continue;
@@ -262,32 +234,41 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
     }
 
     /**
+     * A package without metadata is still found by its name
+     *
+     * @return array<mixed>
+     */
+    private function fetchMetadata(string $url): array
+    {
+        try {
+            return $this->fetchJson($url);
+        } catch (SearchFailedException $e) {
+            $this->logger->warning('Metadata of a package could not be read', ['exception' => $e, 'repository' => $this->name]);
+            return [];
+        }
+    }
+
+    /**
      * Fetch JSON from a URL, with credentials if there are some for its host
      *
-     * @return array<string, mixed>|null
+     * @return array<mixed>
+     * @throws SearchFailedException
      */
-    private function fetchJson(string $url): ?array
+    private function fetchJson(string $url): array
     {
-        $response = $this->client->get($url);
-
-        if ($response->getStatusCode() !== 200) {
-            $this->logger->warning('Composer repository request returned non-200 status', [
-                'status' => $response->getStatusCode(),
-                'url' => $url,
-                'repository' => $this->name,
-            ]);
-            return null;
+        try {
+            $response = $this->client->get($url);
+            $body = (string)$response->getBody();
+        } catch (\Throwable $e) {
+            throw new SearchFailedException('The repository can not be reached: ' . $e->getMessage(), 1798332002, null, $e);
         }
-
-        $body = $response->getBody()->getContents();
-        $data = json_decode($body, true);
-
+        $data = $response->getStatusCode() === 200 ? json_decode($body, true) : null;
         if (!is_array($data)) {
-            $this->logger->warning('Composer repository returned invalid JSON', [
-                'url' => $url,
-                'repository' => $this->name,
-            ]);
-            return null;
+            throw new SearchFailedException(
+                sprintf('Unexpected answer with status %d from %s', $response->getStatusCode(), $url),
+                1798332003,
+                $response->getStatusCode() === 200 ? null : $response->getStatusCode()
+            );
         }
 
         return $data;

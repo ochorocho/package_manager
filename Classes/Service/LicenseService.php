@@ -15,7 +15,7 @@ class LicenseService
     private const TIMEOUT = 120;
 
     public function __construct(
-        private readonly ComposerService $composerService,
+        private readonly ComposerRunner $composer,
     ) {}
 
     /**
@@ -78,7 +78,7 @@ class LicenseService
      */
     private function runJson(string $command): array
     {
-        $result = $this->composerService->runComposer([$command, '--format=json', '--no-interaction', '--no-ansi'], self::TIMEOUT);
+        $result = $this->composer->run([$command, '--format=json', '--no-interaction', '--no-ansi'], self::TIMEOUT);
         $data = $result->success ? json_decode($result->output, true) : null;
         if (!is_array($data)) {
             throw new ComposerCommandFailedException(

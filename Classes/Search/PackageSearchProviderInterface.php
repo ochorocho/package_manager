@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Search;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 
 /**
  * Interface for package search providers
@@ -29,6 +30,7 @@ interface PackageSearchProviderInterface
      * Search for packages matching the query
      *
      * @return list<PackageInfo>
+     * @throws SearchFailedException
      */
     public function search(string $query): array;
 }

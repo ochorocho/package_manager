@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Dto\PackageInfo;
-use Psr\Log\LoggerInterface;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
+use Ochorocho\PackageManager\Http\RepositoryClient;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Http\RequestFactory;
@@ -20,7 +21,7 @@ class PackagistService
     private const PACKAGIST_SEARCH_URL = 'https://packagist.org/search.json';
     private const PACKAGIST_PACKAGE_URL = 'https://packagist.org/packages/%s.json';
     private const CACHE_TTL = 3600; // 1 hour
-    private const PER_PAGE = 15;
+    public const PER_PAGE = 15;
     private const MAX_VERSIONS = 20;
     private const TIMEOUT = 10;
 
@@ -28,7 +29,6 @@ class PackagistService
         private readonly RequestFactory $requestFactory,
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
-        private readonly LoggerInterface $logger,
         private readonly RepositoryService $repositoryService,
     ) {}
 
@@ -42,6 +42,7 @@ class PackagistService
      *     perPage: int,
      *     totalPages: int
      * }
+     * @throws SearchFailedException
      */
     public function search(string $query, int $page = 1, string $type = ''): array
     {
@@ -72,6 +73,7 @@ class PackagistService
      * Get suggested packages of the latest stable version
      *
      * @return array<string, string> Package name => description
+     * @throws SearchFailedException
      */
     public function getPackageSuggestions(string $packageName): array
     {
@@ -82,6 +84,7 @@ class PackagistService
      * Get the most recent versions with their PHP and TYPO3 requirements
      *
      * @return array<string, array{version: string, time: string, php: string, typo3: string}>
+     * @throws SearchFailedException
      */
     public function getPackageVersions(string $packageName): array
     {
@@ -118,10 +121,11 @@ class PackagistService
     }
 
     /**
-     * Failed requests are logged and not cached
+     * Failed requests are not cached
      *
      * @param (callable(array<string, mixed>): array<string, mixed>)|null $reduce
-     * @return array<string, mixed> Empty if the request failed
+     * @return array<string, mixed>
+     * @throws SearchFailedException
      */
     private function getCached(string $identifier, string $tag, string $url, ?callable $reduce = null): array
     {
@@ -133,16 +137,20 @@ class PackagistService
         try {
             $response = $this->requestFactory->request($url, 'GET', [
                 'timeout' => self::TIMEOUT,
-                'headers' => ['Accept' => 'application/json', 'User-Agent' => 'TYPO3-PackageManager/1.0'],
+                'http_errors' => false,
+                'headers' => ['Accept' => 'application/json', 'User-Agent' => RepositoryClient::USER_AGENT],
             ]);
-            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            $body = (string)$response->getBody();
         } catch (\Throwable $e) {
-            $this->logger->error('Packagist API error', ['exception' => $e, 'url' => $url]);
-            return [];
+            throw new SearchFailedException('packagist.org can not be reached: ' . $e->getMessage(), 1798332004, null, $e);
         }
-        if ($response->getStatusCode() !== 200 || !is_array($data)) {
-            $this->logger->warning('Unexpected answer of the Packagist API', ['status' => $response->getStatusCode(), 'url' => $url]);
-            return [];
+        $data = $response->getStatusCode() === 200 ? json_decode($body, true) : null;
+        if (!is_array($data)) {
+            throw new SearchFailedException(
+                sprintf('Unexpected answer with status %d from %s', $response->getStatusCode(), $url),
+                1798332005,
+                $response->getStatusCode() === 200 ? null : $response->getStatusCode()
+            );
         }
         $data = $reduce === null ? $data : $reduce($data);
         $this->cache->set($identifier, $data, [$tag], self::CACHE_TTL);
@@ -152,6 +160,8 @@ class PackagistService
 
     /**
      * Extract TYPO3 Core requirement from require array
+     *
+     * @param array<string, string> $require
      */
     private function extractTypo3Requirement(array $require): string
     {

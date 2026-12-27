@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Psr\Log\LoggerInterface;
 
 /**
@@ -18,7 +19,7 @@ class PackageDetailsService
     private const MAX_VERSIONS = 20;
 
     public function __construct(
-        private readonly ComposerService $composerService,
+        private readonly PackageInformationService $packageInformation,
         private readonly PackagistService $packagistService,
         private readonly RepositoryService $repositoryService,
         private readonly LoggerInterface $logger,
@@ -29,9 +30,9 @@ class PackageDetailsService
      */
     public function getVersions(string $packageName): array
     {
-        $isPublic = ($this->composerService->getInstalledPackages()[$packageName]['isFromPackagist'] ?? false) === true;
+        $isPublic = ($this->packageInformation->getInstalledPackages()[$packageName]['isFromPackagist'] ?? false) === true;
         if ($isPublic && $this->repositoryService->isPackagistEnabled()) {
-            return $this->packagistService->getPackageVersions($packageName);
+            return $this->readFromPackagist($packageName, $this->packagistService->getPackageVersions(...));
         }
 
         $versions = [];
@@ -49,10 +50,25 @@ class PackageDetailsService
     public function getSuggestions(string $packageName, bool $isPublic): array
     {
         if ($isPublic && $this->repositoryService->isPackagistEnabled()) {
-            return $this->packagistService->getPackageSuggestions($packageName);
+            return $this->readFromPackagist($packageName, $this->packagistService->getPackageSuggestions(...));
         }
 
         return (array)($this->readWithComposer($packageName)['suggests'] ?? []);
+    }
+
+    /**
+     * @template T of array<string, mixed>
+     * @param callable(string): T $read
+     * @return T|array{} Empty if packagist.org does not answer, the package is usable without
+     */
+    private function readFromPackagist(string $packageName, callable $read): array
+    {
+        try {
+            return $read($packageName);
+        } catch (SearchFailedException $e) {
+            $this->logger->warning('{package} could not be read from packagist.org', ['package' => $packageName, 'exception' => $e]);
+            return [];
+        }
     }
 
     /**
@@ -61,7 +77,7 @@ class PackageDetailsService
     private function readWithComposer(string $packageName): array
     {
         try {
-            return $this->composerService->getAvailablePackage($packageName);
+            return $this->packageInformation->getAvailablePackage($packageName);
         } catch (ComposerCommandFailedException $e) {
             $this->logger->warning('Versions and suggestions of {package} could not be read', ['package' => $packageName, 'exception' => $e]);
             return [];

@@ -19,6 +19,7 @@ use TYPO3\CMS\Core\Http\RequestFactory;
  */
 class RepositoryClient
 {
+    public const USER_AGENT = 'TYPO3-PackageManager';
     private const MAX_REDIRECTS = 5;
     private const TIMEOUT = 15;
 
@@ -42,7 +43,7 @@ class RepositoryClient
                 'http_errors' => false,
                 'headers' => [
                     'Accept' => 'application/json',
-                    'User-Agent' => 'TYPO3-PackageManager/1.0',
+                    'User-Agent' => self::USER_AGENT,
                     ...$this->repositoryService->getAuthHeadersForUrl($url),
                 ],
             ]);

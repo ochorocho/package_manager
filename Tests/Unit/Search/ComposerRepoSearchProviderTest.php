@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Search;
 
 use GuzzleHttp\Psr7\Response;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
 use Ochorocho\PackageManager\Search\ComposerRepoSearchProvider;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\RecordingRequestFactory;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -62,8 +64,12 @@ final class ComposerRepoSearchProviderTest extends UnitTestCase
         $url = 'https://repo.example.com/packages.json';
         $requestFactory = new RecordingRequestFactory([$url => new Response(302, ['Location' => $url])]);
 
-        self::assertSame([], $this->createSubject($requestFactory)->search('package'));
-        self::assertCount(6, $requestFactory->requests);
+        try {
+            $this->createSubject($requestFactory)->search('package');
+            self::fail('The search should fail');
+        } catch (SearchFailedException) {
+            self::assertCount(6, $requestFactory->requests);
+        }
     }
 
     #[Test]
@@ -77,6 +83,37 @@ final class ComposerRepoSearchProviderTest extends UnitTestCase
         ]);
 
         self::assertSame('vendor/package', $this->createSubject($requestFactory)->search('package')[0]->name);
+    }
+
+    #[Test]
+    public function failedRequestIsNoEmptyResult(): void
+    {
+        $requestFactory = new RecordingRequestFactory(['https://repo.example.com/packages.json' => new Response(401)]);
+
+        try {
+            $this->createSubject($requestFactory)->search('package');
+            self::fail('The search should fail');
+        } catch (SearchFailedException $e) {
+            self::assertSame(401, $e->httpStatus);
+        }
+    }
+
+    #[Test]
+    #[TestWith(['<html>Login</html>'])]
+    #[TestWith(['{"metadata-url":"/p2/%package%.json"}'])]
+    public function repositoryThatCanNotBeSearchedIsAFailure(string $body): void
+    {
+        $this->expectException(SearchFailedException::class);
+
+        $this->createSubject(new RecordingRequestFactory(['https://repo.example.com/packages.json' => new Response(200, [], $body)]))->search('package');
+    }
+
+    #[Test]
+    public function emptyRepositoryIsNoFailure(): void
+    {
+        $requestFactory = new RecordingRequestFactory(['https://repo.example.com/packages.json' => $this->json(['packages' => []])]);
+
+        self::assertSame([], $this->createSubject($requestFactory)->search('package'));
     }
 
     private function createSubject(RecordingRequestFactory $requestFactory): ComposerRepoSearchProvider

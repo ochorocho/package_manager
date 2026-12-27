@@ -6,7 +6,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
-use Ochorocho\PackageManager\Service\ComposerService;
+use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\DependencyService;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -77,9 +77,9 @@ final class DependencyServiceTest extends UnitTestCase
 
     private function createSubject(CliResult $result): DependencyService
     {
-        $composerService = self::createStub(ComposerService::class);
-        $composerService->method('runComposer')->willReturn($result);
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('run')->willReturn($result);
 
-        return new DependencyService($composerService);
+        return new DependencyService($composer);
     }
 }

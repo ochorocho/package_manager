@@ -22,7 +22,7 @@ class DependencyService
     private const ROW_PATTERN = '/^(\S+)\s+(\S+)\s+([a-z][a-z ()]*?)\s+(\S+)\s+\((.+)\)\s*$/m';
 
     public function __construct(
-        private readonly ComposerService $composerService,
+        private readonly ComposerRunner $composer,
     ) {}
 
     /**
@@ -73,7 +73,7 @@ class DependencyService
      */
     private function run(array $arguments): CliResult
     {
-        return $this->composerService->runComposer($arguments, self::TIMEOUT);
+        return $this->composer->run($arguments, self::TIMEOUT);
     }
 
     /**

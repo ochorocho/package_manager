@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use GuzzleHttp\Psr7\Response;
+use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Service\PackagistService;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\RecordingRequestFactory;
 use PHPUnit\Framework\Attributes\Test;
-use Psr\Log\NullLogger;
 use TYPO3\CMS\Core\Cache\Backend\TransientMemoryBackend;
 use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
@@ -78,12 +78,29 @@ final class PackagistServiceTest extends UnitTestCase
         self::assertCount(0, $requestFactory->requests);
     }
 
+    #[Test]
+    public function failedSearchIsReportedAndNotCached(): void
+    {
+        $requestFactory = new RecordingRequestFactory([self::SEARCH_URL => new Response(503)]);
+        $subject = $this->createSubject($requestFactory);
+
+        foreach ([1, 2] as $expectedRequests) {
+            try {
+                $subject->search('news', 2);
+                self::fail('The search should fail');
+            } catch (SearchFailedException $e) {
+                self::assertSame(503, $e->httpStatus);
+                self::assertCount($expectedRequests, $requestFactory->requests);
+            }
+        }
+    }
+
     private function createSubject(RecordingRequestFactory $requestFactory, ?VariableFrontend $cache = null, bool $isEnabled = true): PackagistService
     {
         $repositoryService = self::createStub(RepositoryService::class);
         $repositoryService->method('isPackagistEnabled')->willReturn($isEnabled);
 
-        return new PackagistService($requestFactory, $cache ?? $this->createCache(), new NullLogger(), $repositoryService);
+        return new PackagistService($requestFactory, $cache ?? $this->createCache(), $repositoryService);
     }
 
     private function createCache(): VariableFrontend

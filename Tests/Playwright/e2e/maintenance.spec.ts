@@ -188,4 +188,57 @@ test.describe('Package Manager maintenance', () => {
             .toContainText('b13/container: ./Classes/Changed.php', { timeout: 60000 });
         await backend.modal.locator.locator('button[name="cancel"]').click();
     });
+
+    test('Only the operation of the preview is confirmed', async ({ backend, page }) => {
+        const bodies: string[] = [];
+        await page.route(/package-manager\/remove(\?|$)/, async (route) => {
+            bodies.push(route.request().postData() ?? '');
+            await route.fulfill(bodies.length > 1 ? {
+                status: 409, contentType: 'application/json', body: '{"status":"error","message":"Stopped by the test"}',
+            } : {
+                contentType: 'application/json',
+                body: JSON.stringify({
+                    status: 'ok',
+                    operation: {
+                        id: 'mocked-preview', kind: 'remove', packages: ['b13/container'], dryRun: true, isDone: true, isOwn: true,
+                        result: {
+                            status: 'ok', success: true, command: 'composer remove', output: '', errorOutput: '', localChanges: {},
+                            parsed: { operations: [{ action: 'removing', package: 'b13/container', version: '3' }], warnings: [], errors: [], summary: '1 to remove' },
+                        },
+                    },
+                }),
+            });
+        });
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('button', { name: 'Remove b13/container' }).click();
+        await backend.modal.locator.locator('button[name="confirm"]').click({ timeout: 60000 });
+
+        await expect(page.locator('body')).toContainText('Stopped by the test', { timeout: 60000 });
+        expect(bodies[1]).toContain('mocked-preview');
+    });
+
+    test('A failed search is shown together with the other results', async ({ backend, page }) => {
+        let localResults = [{ name: 'vendor/news', description: 'News', source: 'works', isInstalled: false, isProtected: false }];
+        await page.route(/package-manager\/search/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok', packages: [], localResults, sources: [], total: 0, page: 1, perPage: 15, totalPages: 0,
+                failures: [{ label: 'broken', httpStatus: 401 }, { label: 'Packagist.org', httpStatus: null }],
+            }),
+        }));
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await frame.getByRole('searchbox', { name: 'Search packages' }).fill('news');
+
+        const panel = frame.locator('typo3-package-manager-search-panel');
+        await expect(panel.getByRole('alert')).toContainText('broken (HTTP status 401), Packagist.org', { timeout: 30000 });
+        await expect(panel.getByText('vendor/news')).toBeVisible();
+
+        localResults = [];
+        await panel.getByRole('button', { name: 'Try again' }).click();
+        await expect(panel.getByText('vendor/news')).toBeHidden();
+        await expect(panel.getByRole('alert')).toBeVisible();
+        await expect(panel.getByText(/No packages found/)).toHaveCount(0);
+    });
 });

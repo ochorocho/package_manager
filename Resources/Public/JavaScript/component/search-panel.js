@@ -35,6 +35,7 @@ export class SearchPanel extends BusyState(LitElement) {
         packagistResults: { type: Array, state: true },
         localResults: { type: Array, state: true },
         sources: { type: Array, state: true },
+        failures: { type: Array, state: true },
         total: { type: Number, state: true },
         page: { type: Number, state: true },
         totalPages: { type: Number, state: true },
@@ -50,6 +51,7 @@ export class SearchPanel extends BusyState(LitElement) {
         this.packagistResults = [];
         this.localResults = [];
         this.sources = [];
+        this.failures = [];
         this.total = 0;
         this.page = 1;
         this.totalPages = 0;
@@ -110,6 +112,7 @@ export class SearchPanel extends BusyState(LitElement) {
             this.packagistResults = [];
             this.localResults = [];
             this.sources = [];
+            this.failures = [];
             this.total = 0;
             this.loading = false;
             this.error = null;
@@ -135,6 +138,7 @@ export class SearchPanel extends BusyState(LitElement) {
             this.packagistResults = data.packages;
             this.localResults = data.localResults;
             this.sources = data.sources;
+            this.failures = data.failures;
             this.total = data.total;
             this.totalPages = data.totalPages;
         } catch (error) {
@@ -304,6 +308,9 @@ export class SearchPanel extends BusyState(LitElement) {
         if (this.loading && allResults.length === 0) {
             return this.renderResultsCard(renderLoading(labels.get('search.results.loading')));
         }
+        if (allResults.length === 0 && this.failures.length > 0) {
+            return this.renderFailures();
+        }
         if (allResults.length === 0) {
             return this.renderResultsCard(html`
                 <div class="card-body">
@@ -315,7 +322,7 @@ export class SearchPanel extends BusyState(LitElement) {
 
         const subtitle = this.sources.map((s) => `${s.label} (${s.count})`).join(', ');
 
-        return this.renderResultsCard(html`
+        return html`${this.renderFailures()}${this.renderResultsCard(html`
             <div class="table-fit">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
@@ -332,7 +339,24 @@ export class SearchPanel extends BusyState(LitElement) {
                 </table>
             </div>
             ${this.totalPages > 1 ? this.renderPagination() : nothing}
-        `, subtitle);
+        `, subtitle)}`;
+    }
+
+    renderFailures() {
+        if (this.failures.length === 0) {
+            return nothing;
+        }
+        return html`
+            <div class="mb-4">
+                ${renderError({
+                    message: labels.get('search.failures'),
+                    detail: this.failures
+                        .map(({ label, httpStatus }) => (httpStatus ? labels.get('search.failures.status', [label, httpStatus]) : label))
+                        .join(', '),
+                    retry: () => this.performSearch(this.page),
+                })}
+            </div>
+        `;
     }
 
     renderResultsCard(content, subtitle = '') {

@@ -16,7 +16,7 @@ export async function downloadComposer() {
 }
 
 export async function fetchDiagnosis() {
-    const response = await new AjaxRequest(url('diagnose')).get();
+    const response = await new AjaxRequest(url('diagnose')).post({});
     return response.resolve();
 }
 
