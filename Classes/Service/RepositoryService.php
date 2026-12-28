@@ -26,9 +26,10 @@ class RepositoryService
 
     /**
      * List configured repositories from composer.json. The name identifies the
-     * repository, the label is what users see.
+     * repository, the label is what users see. The other options limit which
+     * packages Composer takes from it.
      *
-     * @return list<array{name: string, label: string, type: string, url: string}>
+     * @return list<array{name: string, label: string, type: string, url: string, canonical: bool, only: list<string>, exclude: list<string>}>
      */
     public function listRepositories(): array
     {
@@ -43,6 +44,9 @@ class RepositoryService
                 'label' => $this->getRepositoryLabel($key, $repo),
                 'type' => $repo['type'],
                 'url' => $repo['url'] ?? '',
+                'canonical' => ($repo['canonical'] ?? true) !== false,
+                'only' => array_values(array_filter((array)($repo['only'] ?? []), is_string(...))),
+                'exclude' => array_values(array_filter((array)($repo['exclude'] ?? []), is_string(...))),
             ];
         }
 
@@ -57,7 +61,7 @@ class RepositoryService
     {
         $isEnabled = true;
         foreach ((array)(JsonFile::inProject('composer.json')->read()['repositories'] ?? []) as $key => $repository) {
-            if (is_array($repository) && preg_match('#^https?://([a-z0-9.-]+\.)?packagist\.org(/|$)#i', (string)($repository['url'] ?? '')) === 1) {
+            if (is_array($repository) && self::isPackagist((string)($repository['url'] ?? ''))) {
                 return true;
             }
             foreach (['packagist.org', 'packagist'] as $name) {
@@ -68,6 +72,11 @@ class RepositoryService
         }
 
         return $isEnabled;
+    }
+
+    public static function isPackagist(string $url): bool
+    {
+        return preg_match('#^https?://([a-z0-9.-]+\.)?packagist\.org(/|$)#i', $url) === 1;
     }
 
     /**

@@ -46,13 +46,13 @@ final class RepositoryServiceTest extends UnitTestCase
         $this->writeComposerJson([
             'keyed' => ['type' => 'vcs', 'url' => 'https://example.com/a.git'],
             'packagist.org' => false,
-            0 => ['name' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
+            0 => ['name' => 'listed', 'type' => 'path', 'url' => 'packages/*', 'canonical' => false, 'only' => ['a/*']],
             1 => ['packagist.org' => false],
         ]);
 
         self::assertSame([
-            ['name' => 'keyed', 'label' => 'keyed', 'type' => 'vcs', 'url' => 'https://example.com/a.git'],
-            ['name' => 'listed', 'label' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
+            ['name' => 'keyed', 'label' => 'keyed', 'type' => 'vcs', 'url' => 'https://example.com/a.git', 'canonical' => true, 'only' => [], 'exclude' => []],
+            ['name' => 'listed', 'label' => 'listed', 'type' => 'path', 'url' => 'packages/*', 'canonical' => false, 'only' => ['a/*'], 'exclude' => []],
         ], $this->createSubject()->listRepositories());
     }
 

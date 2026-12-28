@@ -326,10 +326,7 @@ export class SearchPanel extends BusyState(LitElement) {
     }
 
     renderResults() {
-        const allResults = [
-            ...this.localResults.map((pkg) => ({ ...pkg, _source: pkg.source || 'Local' })),
-            ...this.packagistResults.map((pkg) => ({ ...pkg, _source: 'packagist.org' })),
-        ];
+        const allResults = [...this.localResults, ...this.packagistResults];
 
         if (this.error !== null) {
             return renderError({ message: labels.get('search.error'), detail: this.error, retry: () => this.performSearch(this.page) });
@@ -363,7 +360,7 @@ export class SearchPanel extends BusyState(LitElement) {
                         </tr>
                     </thead>
                     <tbody>
-                        ${repeat(allResults, (pkg) => pkg._source + '/' + pkg.name, (pkg) => this.renderRow(pkg))}
+                        ${repeat(allResults, (pkg) => pkg.name, (pkg) => this.renderRow(pkg))}
                     </tbody>
                 </table>
             </div>
@@ -394,6 +391,7 @@ export class SearchPanel extends BusyState(LitElement) {
 
     renderRow(pkg) {
         const disabled = this.busy;
+        const sources = [pkg.source, ...(pkg.otherSources ?? [])];
         return html`
             <tr>
                 <td>
@@ -411,13 +409,13 @@ export class SearchPanel extends BusyState(LitElement) {
                     </div>
                 </td>
                 <td class="d-none d-md-table-cell">${pkg.description || '-'}</td>
-                <td><span class="badge badge-default">${pkg._source}</span></td>
+                <td>${sources.map((source) => html`<span class="badge badge-default">${source}</span> `)}</td>
                 <td class="col-control">
                     <div class="btn-group" role="group">
                         ${pkg.isInstalled ? this.renderUpdateButton(pkg.name) : html`
                             <button type="button" class="btn btn-primary"
                                 aria-label="${labels.get('action.require.of', [pkg.name])}"
-                                @click=${() => this.handleInstall(pkg.name, pkg._source === 'packagist.org')} ?disabled=${disabled}>
+                                @click=${() => this.handleInstall(pkg.name, sources.includes('packagist.org'))} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-download" size="small"></typo3-backend-icon>
                                 ${labels.get('search.action.install')}
                             </button>

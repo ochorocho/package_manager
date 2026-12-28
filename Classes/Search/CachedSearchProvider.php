@@ -56,7 +56,8 @@ abstract class CachedSearchProvider implements PackageSearchProviderInterface
      */
     private function getAllPackages(): array
     {
-        $identifier = $this->getType() . '_repo_' . md5($this->name . '_' . $this->url);
+        // Not "_repo_", which older versions used for another format.
+        $identifier = $this->getType() . '_packages_' . md5($this->name . '_' . $this->url);
         $cached = $this->cache->get($identifier);
         if (is_array($cached)) {
             return $cached;
