@@ -88,7 +88,7 @@ export class Licenses extends LitElement {
 
     renderTable(packages) {
         return html`
-            <div class="pm-bordered pm-scroll-300" tabindex="0" role="region" aria-label="${labels.get('licenses.title')}">
+            <div class="pm-bordered pm-sticky-table">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>
