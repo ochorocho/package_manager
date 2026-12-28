@@ -37,6 +37,11 @@ export async function setAuth({ type, host, credentials }) {
     return response.resolve();
 }
 
+export async function checkAuth({ type, host }) {
+    const response = await new AjaxRequest(url('auth_check')).post({ type, host });
+    return (await response.resolve()).credentialStatus;
+}
+
 export async function removeAuth({ type, host }) {
     const response = await new AjaxRequest(url('auth_remove')).post({ type, host });
     return response.resolve();

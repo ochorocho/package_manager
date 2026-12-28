@@ -115,6 +115,7 @@ function openRemovalModal({ question, ...options }) {
  * Open the credentials modal. Its fields depend on the selected type.
  *
  * @param authTypes definitions from the server, see AuthType::toArray()
+ * @param onSuccess called with type and host of the saved credentials
  */
 export function openSetAuthModal(authTypes, onSuccess) {
     const findAuthType = (value) => authTypes.find((type) => type.value === value);
@@ -202,7 +203,7 @@ export function openSetAuthModal(authTypes, onSuccess) {
         }),
         success: () => labels.get('modal.auth.save.success', [state.host.trim()]),
         failure: labels.get('modal.auth.save.error'),
-        onSuccess,
+        onSuccess: () => onSuccess({ type: state.type, host: state.host.trim() }),
     });
 }
 

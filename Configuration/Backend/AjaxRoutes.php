@@ -164,6 +164,12 @@ return [
         'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_auth_check' => [
+        'path' => '/package-manager/auth/check',
+        'target' => RepositoryController::class . '::checkAuth',
+        'methods' => ['POST'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_auth_remove' => [
         'path' => '/package-manager/auth/remove',
         'target' => RepositoryController::class . '::removeAuth',

@@ -139,6 +139,20 @@
             <trans-unit id="auth.empty"><source>No credentials configured.</source></trans-unit>
             <trans-unit id="auth.column.host"><source>Host</source></trans-unit>
             <trans-unit id="auth.column.type"><source>Type</source></trans-unit>
+            <trans-unit id="auth.column.status"><source>Status</source></trans-unit>
+            <trans-unit id="auth.status.checking"><source>Checking...</source></trans-unit>
+            <trans-unit id="auth.status.valid"><source>Valid</source></trans-unit>
+            <trans-unit id="auth.status.valid.hint"><source>The server accepted the credentials.</source></trans-unit>
+            <trans-unit id="auth.status.invalid"><source>Invalid</source></trans-unit>
+            <trans-unit id="auth.status.invalid.hint"><source>The server rejected the credentials. They may be wrong or expired.</source></trans-unit>
+            <trans-unit id="auth.status.unreachable"><source>Not reachable</source></trans-unit>
+            <trans-unit id="auth.status.unreachable.hint"><source>The server can not be reached, or reports an error. The credentials may still be valid.</source></trans-unit>
+            <trans-unit id="auth.status.unclear"><source>Not confirmed</source></trans-unit>
+            <trans-unit id="auth.status.unclear.hint"><source>The server gave no clear answer. A permission may be missing, or there were too many requests.</source></trans-unit>
+            <trans-unit id="auth.status.notCheckable"><source>Can not be checked</source></trans-unit>
+            <trans-unit id="auth.status.notCheckable.hint"><source>There is no suitable URL. For some types, a private Composer repository of the host has to be configured.</source></trans-unit>
+            <trans-unit id="auth.status.failed"><source>Check failed</source></trans-unit>
+            <trans-unit id="auth.status.failed.hint"><source>The credentials could not be checked. Please try again.</source></trans-unit>
             <trans-unit id="auth.action.add"><source>Add Credentials</source></trans-unit>
 
             <!-- Add / Remove Repository modal -->
@@ -245,6 +259,7 @@
             <trans-unit id="action.update.of"><source>Update %s</source></trans-unit>
             <trans-unit id="action.remove.of"><source>Remove %s</source></trans-unit>
             <trans-unit id="action.removeRepository.of"><source>Remove repository %s</source></trans-unit>
+            <trans-unit id="action.checkAuth.of"><source>Check credentials for %s again</source></trans-unit>
             <trans-unit id="action.removeAuth.of"><source>Remove credentials for %s</source></trans-unit>
             <trans-unit id="form.required"><source>Please fill in this field</source></trans-unit>
 

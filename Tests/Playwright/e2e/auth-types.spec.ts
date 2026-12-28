@@ -69,4 +69,26 @@ test.describe('Package Manager auth types', () => {
             token: 'e2e-gitlab-token',
         });
     });
+
+    test('The status of credentials is shown and can be checked again', async ({ backend, page }) => {
+        let status = 'invalid';
+        await page.route(/package-manager\/auth\/check/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({ status: 'ok', credentialStatus: status }),
+        }));
+        const testHost = await configure(backend, 'status', 'bearer', { token: 'e2e-token' });
+        const row = backend.contentFrame.locator('tr', { hasText: testHost });
+        await expect(row.getByRole('status')).toContainText('The server rejected the credentials');
+
+        status = 'valid';
+        await row.getByRole('button', { name: `Check credentials for ${testHost} again` }).click();
+        await expect(row.getByRole('status')).toContainText('The server accepted the credentials');
+    });
+
+    test('A host that is down is not shown as invalid credentials', async ({ backend }) => {
+        const testHost = await configure(backend, 'down', 'gitlab-token', { token: 'e2e-token' });
+
+        await expect(backend.contentFrame.locator('tr', { hasText: testHost }).getByRole('status'))
+            .toContainText('Not reachable', { timeout: 20000 });
+    });
 });
