@@ -190,6 +190,15 @@ test.describe('Package Manager maintenance', () => {
         await expect(licenses.getByRole('row', { name: /b13\/container/ })).toContainText('GPL-2.0-or-later', { timeout: 80000 });
         await expect(licenses).toContainText(/MIT \(\d+\)/);
         await expect(licenses.locator('a[href^="https://"]').first()).toBeVisible();
+
+        // The page scrolls, not the table, and its header stays visible.
+        await expectNoScrollbar(licenses.locator('.pm-sticky-table'));
+        const lastLink = licenses.getByRole('link').last();
+        await licenses.getByRole('row').last().scrollIntoViewIfNeeded();
+        await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 1 });
+        await lastLink.focus();
+        const [link, header] = [(await lastLink.boundingBox())!, (await licenses.getByRole('columnheader').first().boundingBox())!];
+        expect(link.y).toBeGreaterThanOrEqual(header.y + header.height);
     });
 
     test('The readiness for the next TYPO3 version is checked', async ({ backend }) => {
