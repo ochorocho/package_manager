@@ -101,6 +101,8 @@
             <trans-unit id="composerInfo.diagnostics.platform"><source>Platform Packages</source></trans-unit>
             <trans-unit id="composerInfo.protected.title"><source>Protected Packages</source></trans-unit>
             <trans-unit id="composerInfo.protected.subtitle"><source>Cannot be removed to protect system stability</source></trans-unit>
+            <trans-unit id="composerInfo.checks.loading"><source>Composer is checking…</source></trans-unit>
+            <trans-unit id="composerInfo.checks.error"><source>The checks of Composer failed</source></trans-unit>
             <trans-unit id="composerInfo.load.error"><source>Failed to load composer info</source></trans-unit>
 
             <!-- Dependency Tree tab -->

@@ -10,6 +10,11 @@ export async function fetchComposerInfo() {
     return response.resolve();
 }
 
+export async function fetchComposerChecks() {
+    const response = await new AjaxRequest(url('composer_checks')).get();
+    return response.resolve();
+}
+
 export async function downloadComposer() {
     const response = await new AjaxRequest(url('download_composer')).post({ confirmed: '1' });
     return response.resolve();

@@ -1,7 +1,8 @@
 import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
+import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
-import { downloadComposer, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
+import { downloadComposer, fetchComposerChecks, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
@@ -20,20 +21,23 @@ import { renderError, renderLoading } from '@ochorocho/package-manager/util/view
  * Panel showing composer binary info, diagnostics, maintenance actions, the
  * platform package list and the protected-packages list. Loads its own data on
  * connect — the shell only has to drop this element into the DOM when
- * the user activates the Composer Info tab.
+ * the user activates the Composer Info tab. `checks` needs Composer and
+ * follows later.
  */
 export class ComposerInfoPanel extends BusyState(LitElement) {
     static properties = {
         info: { type: Object, state: true },
-        loading: { type: Boolean, state: true },
+        checks: { type: Object, state: true },
         error: { type: String, state: true },
+        checksError: { type: String, state: true },
     };
 
     constructor() {
         super();
         this.info = null;
-        this.loading = false;
+        this.checks = null;
         this.error = null;
+        this.checksError = null;
         this._onOperationCompleted = () => this.refresh();
     }
 
@@ -53,15 +57,27 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
     }
 
     async refresh() {
-        this.loading = true;
         this.error = null;
         try {
             this.info = (await fetchComposerInfo()).info;
         } catch (error) {
             console.error(error);
             this.error = await resolveErrorMessage(error);
-        } finally {
-            this.loading = false;
+            return;
+        }
+        if (this.info.binaryInfo) {
+            await this.refreshChecks();
+        }
+    }
+
+    async refreshChecks() {
+        this.checks = null;
+        this.checksError = null;
+        try {
+            this.checks = (await fetchComposerChecks()).checks;
+        } catch (error) {
+            console.error(error);
+            this.checksError = await resolveErrorMessage(error);
         }
     }
 
@@ -80,15 +96,28 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
             <div>
                 <div class="row">
                     ${this.renderBinaryCard(info, binary)}
-                    ${info.diagnostics ? this.renderDiagnosticsCard(info.diagnostics) : nothing}
+                    ${info.binaryInfo ? this.renderDiagnosticsCard(binary) : nothing}
                 </div>
-                ${info.diagnostics ? html`
+                ${info.binaryInfo ? html`
                     <typo3-package-manager-composer-maintenance></typo3-package-manager-composer-maintenance>
                     <typo3-package-manager-composer-diagnosis></typo3-package-manager-composer-diagnosis>
                     <typo3-package-manager-licenses></typo3-package-manager-licenses>
                 ` : nothing}
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
             </div>
+        `;
+    }
+
+    /**
+     * A result of Composer, or a spinner until it is known.
+     */
+    renderCheck(render) {
+        if (this.checks) {
+            return render(this.checks);
+        }
+        return this.checksError !== null ? '-' : html`
+            <typo3-backend-spinner size="small"></typo3-backend-spinner>
+            <span class="visually-hidden">${labels.get('composerInfo.checks.loading')}</span>
         `;
     }
 
@@ -108,19 +137,19 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                                         : labels.get('composerInfo.binary.status.notFound')}
                                 </span>
                             </dd>
-                            ${binary.version ? html`
+                            ${info.binaryInfo ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.version')}</dt>
                                 <dd class="col-sm-7">
-                                    <code>${binary.version}</code>
+                                    ${this.renderCheck(({ version }) => version ? html`<code>${version}</code>` : '-')}
                                     ${binary.isDownloaded ? html`
                                         <button type="button" class="btn btn-default btn-sm ms-2" name="self-update" ?disabled=${this.busy}
                                             @click=${() => runOperation('self-update', [], { displayName: 'composer.phar' })}>${labels.get('composerInfo.binary.update.button')}</button>
                                     ` : nothing}
                                 </dd>
                             ` : nothing}
-                            ${binary.releasedAt ? html`
+                            ${this.checks?.releasedAt ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.released')}</dt>
-                                <dd class="col-sm-7">${formatDate(binary.releasedAt)} (${formatAge(binary.releasedAt)})</dd>
+                                <dd class="col-sm-7">${formatDate(this.checks.releasedAt)} (${formatAge(this.checks.releasedAt)})</dd>
                             ` : nothing}
                             ${binary.binaryPath ? html`
                                 <dt class="col-sm-5">${labels.get('composerInfo.binary.path')}</dt>
@@ -195,52 +224,60 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
         `;
     }
 
-    renderDiagnosticsCard(diag) {
+    /**
+     * @param files `composerJson` and `lockFile`: whether they exist
+     */
+    renderDiagnosticsCard(files) {
         return html`
             <div class="col-md-6">
                 ${renderCard({
                     icon: 'actions-check',
                     title: labels.get('composerInfo.diagnostics.title'),
                     body: html`
+                        ${this.checksError !== null ? renderError({
+                            message: labels.get('composerInfo.checks.error'),
+                            detail: this.checksError,
+                            retry: () => this.refreshChecks(),
+                        }) : nothing}
                         <dl class="row mb-3">
                             <dt class="col-sm-5">${labels.get('composerInfo.diagnostics.composerJson')}</dt>
                             <dd class="col-sm-7">
-                                <span class="badge ${diag.composerJson ? 'badge-success' : 'badge-danger'}">
-                                    ${diag.composerJson
+                                <span class="badge ${files.composerJson ? 'badge-success' : 'badge-danger'}">
+                                    ${files.composerJson
                                         ? labels.get('composerInfo.diagnostics.status.present')
                                         : labels.get('composerInfo.diagnostics.status.missing')}
                                 </span>
                             </dd>
                             <dt class="col-sm-5">${labels.get('composerInfo.diagnostics.composerLock')}</dt>
                             <dd class="col-sm-7">
-                                <span class="badge ${diag.lockFile ? 'badge-success' : 'badge-warning'}">
-                                    ${diag.lockFile
+                                <span class="badge ${files.lockFile ? 'badge-success' : 'badge-warning'}">
+                                    ${files.lockFile
                                         ? labels.get('composerInfo.diagnostics.status.present')
                                         : labels.get('composerInfo.diagnostics.status.missing')}
                                 </span>
-                                ${diag.lockFile ? html`
-                                    <span class="badge ${diag.lockFresh ? 'badge-success' : 'badge-warning'} ms-1">
-                                        ${diag.lockFresh
+                                ${files.lockFile ? this.renderCheck(({ lockFresh }) => html`
+                                    <span class="badge ${lockFresh ? 'badge-success' : 'badge-warning'} ms-1">
+                                        ${lockFresh
                                             ? labels.get('composerInfo.diagnostics.status.upToDate')
                                             : labels.get('composerInfo.diagnostics.status.outdated')}
                                     </span>
-                                ` : nothing}
+                                `) : nothing}
                             </dd>
                             <dt class="col-sm-5">${labels.get('requirements.title')}</dt>
-                            <dd class="col-sm-7">${this.renderRequirements(diag.unmetRequirements)}</dd>
+                            <dd class="col-sm-7">${this.renderCheck(({ unmetRequirements }) => this.renderRequirements(unmetRequirements))}</dd>
                         </dl>
-                        ${diag.platform && Object.keys(diag.platform).length > 0 ? html`
-                            <h3 class="h4 fw-bold mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
+                        <h3 class="h4 fw-bold mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
+                        ${this.renderCheck(({ platform }) => html`
                             <div class="pm-scroll-200" tabindex="0" role="region"
                                 aria-label="${labels.get('composerInfo.diagnostics.platform')}">
-                                ${Object.entries(diag.platform).map(([name, version]) => html`
+                                ${Object.entries(platform).map(([name, version]) => html`
                                     <div class="d-flex justify-content-between py-1">
                                         <code class="pm-code-small">${name}</code>
                                         <small>${version}</small>
                                     </div>
                                 `)}
                             </div>
-                        ` : nothing}
+                        `)}
                     `,
                 })}
             </div>
