@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Cli\AnsiText;
 use Ochorocho\PackageManager\Dto\WebLink;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\File\JsonFile;
@@ -187,7 +188,7 @@ class PackageInformationService
     {
         $result = $this->composerService->updatePackages([]);
         if (!$result->success) {
-            $this->logger->warning('The installable updates are unknown: {output}', ['output' => $result->errorOutput]);
+            $this->logger->warning('The installable updates are unknown: {output}', ['output' => AnsiText::removeColors($result->errorOutput)]);
             return [];
         }
 

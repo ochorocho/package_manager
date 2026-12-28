@@ -40,7 +40,7 @@ final class ComposerServiceTest extends UnitTestCase
     {
         $command = $this->createSubject(new CliResult(true, '', '', 0))->updatePackages($packages, true, $options)->command;
 
-        self::assertSame($expected . ' --no-interaction --no-ansi --dry-run', $command);
+        self::assertSame($expected . ' --no-interaction --dry-run', $command);
     }
 
     #[Test]
@@ -129,7 +129,7 @@ final class ComposerServiceTest extends UnitTestCase
             ? $subject->requirePackages($packages, true, $options)
             : $subject->removePackages($packages, true);
 
-        self::assertSame('composer ' . $expected . ' --no-interaction --no-ansi --dry-run', $result->command);
+        self::assertSame('composer ' . $expected . ' --no-interaction --dry-run', $result->command);
     }
 
     #[Test]
@@ -140,11 +140,11 @@ final class ComposerServiceTest extends UnitTestCase
 
         self::assertSame(
             [
-                'composer install --no-dev --no-interaction --no-ansi --dry-run',
-                'composer update --no-dev --no-interaction --no-ansi --dry-run',
-                'composer require a/b --update-no-dev --no-interaction --no-ansi --dry-run',
-                'composer remove a/b --update-no-dev --no-interaction --no-ansi --dry-run',
-                'composer reinstall a/b --no-interaction --no-ansi',
+                'composer install --no-dev --no-interaction --dry-run',
+                'composer update --no-dev --no-interaction --dry-run',
+                'composer require a/b --update-no-dev --no-interaction --dry-run',
+                'composer remove a/b --update-no-dev --no-interaction --dry-run',
+                'composer reinstall a/b --no-interaction',
             ],
             [
                 $subject->installFromLock()->command,

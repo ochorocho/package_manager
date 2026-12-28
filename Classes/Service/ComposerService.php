@@ -11,7 +11,7 @@ use Ochorocho\PackageManager\File\JsonFile;
 /**
  * Composer commands that change the project
  *
- * Safety measures: always --no-interaction, --no-ansi, dry-run by default.
+ * Safety measures: always --no-interaction, dry-run by default.
  */
 class ComposerService
 {
@@ -29,7 +29,7 @@ class ComposerService
      */
     public function runExtensionSetup(): ComposerResult
     {
-        return ComposerResult::fromCliResult($this->composer->runTypo3(['extension:setup'], self::OPERATION_TIMEOUT));
+        return ComposerResult::fromCliResult($this->composer->runTypo3(['extension:setup', '--ansi'], self::OPERATION_TIMEOUT));
     }
 
     /**
@@ -37,7 +37,7 @@ class ComposerService
      */
     public function flushCache(): ComposerResult
     {
-        return ComposerResult::fromCliResult($this->composer->runTypo3(['cache:flush'], self::SHORT_TIMEOUT));
+        return ComposerResult::fromCliResult($this->composer->runTypo3(['cache:flush', '--ansi'], self::SHORT_TIMEOUT));
     }
 
     /**
@@ -216,16 +216,15 @@ class ComposerService
     {
         $args = [...$args, ...$this->getNoDevOption($args[0])];
         $args[] = '--no-interaction';
-        $args[] = '--no-ansi';
         if ($dryRun) {
             $args[] = '--dry-run';
         }
 
-        return ComposerResult::fromCliResult($this->composer->run($args, self::OPERATION_TIMEOUT), $this->buildDisplayCommand($args), $dryRun);
+        return ComposerResult::fromCliResult($this->composer->run([...$args, '--ansi'], self::OPERATION_TIMEOUT), $this->buildDisplayCommand($args), $dryRun);
     }
 
     /**
-     * Build a display-friendly command string for the UI
+     * Build a display-friendly command string for the UI, without "--ansi", as terminals have colors
      *
      * @param list<string> $args Composer arguments
      */

@@ -5,13 +5,14 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { renderDependents } from '@ochorocho/package-manager/util/dependents.js';
 import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
+import { renderTerminal } from '@ochorocho/package-manager/util/terminal.js';
 
 const MAX_CHANGED_FILES = 5;
 
 /**
  * Usage of the command, which Composer adds to an error: "require [--dev] [--dry-run] …"
  */
-const USAGE_LINE = /^[a-z][a-z-]* \[-.*$/gm;
+const USAGE_LINE = /^(?:\x1b\[[\d;]*m)?[a-z][a-z-]* \[-.*$/gm;
 
 /**
  * Composer writes most of its regular output to stderr, so both belong together.
@@ -146,8 +147,7 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
             ${dryRunData.command ? html`<p class="mb-2">${labels.get('operation.dryRun.command')}: <code class="pm-code-small">${dryRunData.command}</code></p>` : nothing}
             <details class="mt-3">
                 <summary>${labels.get('operation.dryRun.rawOutput')}</summary>
-                <div class="pm-output-block pm-scroll-250 mt-2" tabindex="0" role="region"
-                    aria-label="${labels.get('operation.error.modal.output')}">${joinOutput(dryRunData) || labels.get('operation.dryRun.noOutput')}</div>
+                <div class="mt-2">${renderTerminal(joinOutput(dryRunData))}</div>
             </details>
         </div>
     `;
@@ -234,8 +234,7 @@ export function showOperationErrorModal({ title, message, output }) {
             <div>
                 ${message ? html`<p>${message}</p>` : nothing}
                 <h2 class="h4 fw-bold">${labels.get('operation.error.modal.output')}</h2>
-                <div class="pm-output-block pm-scroll-200" tabindex="0" role="region"
-                    aria-label="${labels.get('operation.error.modal.output')}">${output || labels.get('operation.dryRun.noOutput')}</div>
+                ${renderTerminal(output)}
             </div>
         `,
         size: Modal.sizes.medium,

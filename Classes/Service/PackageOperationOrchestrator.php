@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Cli\AnsiText;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\OperationOptions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -92,7 +93,7 @@ final readonly class PackageOperationOrchestrator
     private function replacesFiles(ComposerResult $result): bool
     {
         return $result->success
-            && preg_match('/^\s*- (?:Upgrading|Updating|Downgrading|Removing) /m', $result->output . "\n" . $result->errorOutput) === 1;
+            && preg_match('/^\s*- (?:Upgrading|Updating|Downgrading|Removing) /m', AnsiText::removeColors($result->output . "\n" . $result->errorOutput)) === 1;
     }
 
     private function formatStep(string $title, ComposerResult $result): string

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Dto;
 
+use Ochorocho\PackageManager\Cli\AnsiText;
 use Ochorocho\PackageManager\Cli\CliResult;
 
 /**
  * Data transfer object for composer operation results
+ *
+ * The output contains the colors of a terminal, see AnsiText.
  */
 readonly class ComposerResult
 {
@@ -22,7 +25,7 @@ readonly class ComposerResult
 
     public static function fromCliResult(CliResult $result, string $command = '', bool $isDryRun = false): self
     {
-        return new self($result->success, $result->output, $result->errorOutput, $result->exitCode, $isDryRun, $command);
+        return new self($result->success, AnsiText::clean($result->output), AnsiText::clean($result->errorOutput), $result->exitCode, $isDryRun, $command);
     }
 
     public static function failure(string $message): self
