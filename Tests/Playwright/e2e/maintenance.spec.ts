@@ -232,7 +232,7 @@ test.describe('Package Manager maintenance', () => {
             body: JSON.stringify({
                 status: 'ok',
                 outdated: {
-                    'vendor/update': { current: '1.0.0', latest: '2.0.0', latestStatus: 'update-possible', installable: '1.2.0' },
+                    'vendor/update': { current: '1.0.0', latest: '2.0.0', latestStatus: 'update-possible', installable: 'dev-main bc5dc84' },
                     'vendor/blocked': { current: '1.0.0', latest: '2.0.0', latestStatus: 'update-possible', installable: null },
                 },
             }),
@@ -243,8 +243,10 @@ test.describe('Package Manager maintenance', () => {
         await frame.getByRole('searchbox', { name: 'Search packages' }).fill('vendor');
 
         const panel = frame.locator('typo3-package-manager-search-panel');
-        const update = panel.getByRole('button', { name: 'Update to 1.2.0: vendor/update' });
-        await expect(update).toHaveText('Update to 1.2.0', { timeout: 30000 });
+        const update = panel.getByRole('button', { name: 'Update to dev-main bc5dc84: vendor/update' });
+        await expect(update).toHaveText('Update to dev-main bc5dc84', { timeout: 30000 });
+        // The text stays in one line.
+        await expect(update).toHaveCSS('white-space', 'nowrap');
         await expect(panel.locator('tbody tr')).toHaveCount(3);
         await expect(panel.locator('tbody button')).toHaveCount(1);
     });
