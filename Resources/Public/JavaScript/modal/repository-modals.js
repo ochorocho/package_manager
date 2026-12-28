@@ -76,12 +76,12 @@ export function openAddRepositoryModal(onSuccess) {
     });
 }
 
-export function openRemoveRepositoryModal(name, onSuccess) {
+export function openRemoveRepositoryModal({ name, label }, onSuccess) {
     openRemovalModal({
         title: labels.get('modal.removeRepo.title'),
-        question: labels.get('modal.removeRepo.confirm', [name]),
+        question: labels.get('modal.removeRepo.confirm', [label]),
         send: () => removeRepository(name),
-        success: () => labels.get('modal.removeRepo.success', [name]),
+        success: () => labels.get('modal.removeRepo.success', [label]),
         failure: labels.get('modal.removeRepo.error'),
         onSuccess,
     });

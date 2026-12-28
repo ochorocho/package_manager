@@ -25,9 +25,10 @@ class RepositoryService
     ) {}
 
     /**
-     * List configured repositories from composer.json
+     * List configured repositories from composer.json. The name identifies the
+     * repository, the label is what users see.
      *
-     * @return list<array{name: string, type: string, url: string}>
+     * @return list<array{name: string, label: string, type: string, url: string}>
      */
     public function listRepositories(): array
     {
@@ -39,6 +40,7 @@ class RepositoryService
             }
             $repos[] = [
                 'name' => $this->getRepositoryName($key, $repo),
+                'label' => $this->getRepositoryLabel($key, $repo),
                 'type' => $repo['type'],
                 'url' => $repo['url'] ?? '',
             ];
@@ -146,6 +148,23 @@ class RepositoryService
     private function getRepositoryName(int|string $key, array $repository): string
     {
         return is_int($key) && is_string($repository['name'] ?? null) ? $repository['name'] : (string)$key;
+    }
+
+    /**
+     * Repositories don't need a name in composer.json. Those are shown with their
+     * URL or path, without credentials, instead of their position in the list.
+     *
+     * @param array<mixed> $repository
+     */
+    private function getRepositoryLabel(int|string $key, array $repository): string
+    {
+        $name = is_int($key) ? $repository['name'] ?? '' : $key;
+        if (is_string($name) && $name !== '') {
+            return $name;
+        }
+        $url = (string)preg_replace('#^[a-z+]+://([^/@]*@)?#i', '', (string)($repository['url'] ?? ''));
+
+        return $url !== '' ? $url : (string)$repository['type'];
     }
 
     /**

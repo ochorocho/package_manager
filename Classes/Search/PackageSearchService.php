@@ -131,30 +131,27 @@ class PackageSearchService
         $providers = [];
 
         foreach ($repos as $repo) {
-            $name = $repo['name'] ?? '';
-            $type = $repo['type'] ?? '';
-            $url = $repo['url'] ?? '';
-
-            if ($name === '' || $url === '') {
+            ['label' => $label, 'type' => $type, 'url' => $url] = $repo;
+            if ($url === '') {
                 continue;
             }
 
             $provider = match ($type) {
                 'composer' => new ComposerRepoSearchProvider(
-                    $name,
+                    $label,
                     $url,
                     $this->repositoryClient,
                     $this->cache,
                     $this->logger,
                 ),
                 'path' => new PathRepoSearchProvider(
-                    $name,
+                    $label,
                     $url,
                     Environment::getProjectPath(),
                     $this->cache,
                 ),
                 'vcs' => new VcsRepoSearchProvider(
-                    $name,
+                    $label,
                     $url,
                 ),
                 default => null,

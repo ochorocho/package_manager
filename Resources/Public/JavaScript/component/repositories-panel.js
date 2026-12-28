@@ -119,14 +119,14 @@ export class RepositoriesPanel extends LitElement {
                     <tbody>
                         ${this.repositories.map((repo) => html`
                             <tr>
-                                <td><strong>${repo.name}</strong></td>
+                                <td><strong>${repo.label}</strong></td>
                                 <td><span class="badge badge-default">${repo.type}</span></td>
                                 <td><code class="text-break pm-code-small">${repo.url}</code></td>
                                 <td class="col-control">
                                     <button type="button" class="btn btn-danger btn-sm"
-                                        title="${labels.get('action.removeRepository.of', [repo.name])}"
-                                        aria-label="${labels.get('action.removeRepository.of', [repo.name])}"
-                                        @click=${() => openRemoveRepositoryModal(repo.name, () => this.refresh())}>
+                                        title="${labels.get('action.removeRepository.of', [repo.label])}"
+                                        aria-label="${labels.get('action.removeRepository.of', [repo.label])}"
+                                        @click=${() => openRemoveRepositoryModal(repo, () => this.refresh())}>
                                         <typo3-backend-icon identifier="actions-delete" size="small"></typo3-backend-icon>
                                     </button>
                                 </td>

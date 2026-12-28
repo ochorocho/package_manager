@@ -32,6 +32,7 @@
     },
     "repositories": [
         {
+            "name": "packages",
             "type": "path",
             "url": "../",
             "options": {
