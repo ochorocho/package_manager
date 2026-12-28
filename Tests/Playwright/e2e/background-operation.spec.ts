@@ -34,12 +34,12 @@ test('A running operation is shown again after a reload, and its result too', as
     const frame = backend.contentFrame;
 
     await expect(frame.locator('.callout-info')).toContainText('Update: vendor/package');
-    await expect(frame.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    await expect(frame.locator('button[name="update-all"]')).toBeDisabled();
 
     setAnswer(finished);
     await expect(page.locator('body')).toContainText('Update completed', { timeout: 15000 });
     await expect(frame.locator('.callout-info')).toHaveCount(0);
-    await expect(frame.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    await expect(frame.locator('button[name="update-all"]')).toBeEnabled();
 
     // It is shown once only.
     await backend.gotoModule('package_manager');
