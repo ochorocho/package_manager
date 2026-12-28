@@ -23,7 +23,9 @@ final class AuthTypeTest extends UnitTestCase
         yield 'gitlab-oauth' => [AuthType::GitlabOauth, 'secret', ['Authorization' => 'Bearer secret']];
         yield 'gitlab-token' => [AuthType::GitlabToken, 'secret', ['PRIVATE-TOKEN' => 'secret']];
         yield 'no credentials' => [AuthType::Bearer, null, []];
-        yield 'type without support' => [AuthType::CustomHeaders, ['A: b'], []];
+        yield 'forgejo-token' => [AuthType::ForgejoToken, ['username' => 'a', 'token' => 'secret'], ['Authorization' => 'token secret']];
+        yield 'custom-headers' => [AuthType::CustomHeaders, ['X-Key: a:b', 'invalid', "X-Bad: a\nX-Other: b"], ['X-Key' => 'a:b']];
+        yield 'type without support' => [AuthType::BitbucketOauth, ['consumer-key' => 'a', 'consumer-secret' => 'b'], []];
     }
 
     /**
@@ -34,6 +36,17 @@ final class AuthTypeTest extends UnitTestCase
     public function httpHeadersDependOnTheType(AuthType $type, mixed $entry, array $expected): void
     {
         self::assertSame($expected, $type->createHttpHeaders($entry));
+    }
+
+    #[Test]
+    #[TestWith([AuthType::HttpBasic, ['username' => 'a', 'password' => 'b'], 'a:b'])]
+    #[TestWith([AuthType::GithubOauth, 'secret', 'x-access-token:secret'])]
+    #[TestWith([AuthType::GitlabOauth, 'secret', 'oauth2:secret'])]
+    #[TestWith([AuthType::GitlabToken, 'secret', 'private-token:secret'])]
+    #[TestWith([AuthType::ForgejoToken, ['username' => 'a', 'token' => 'secret'], 'a:secret'])]
+    public function gitServersExpectAPassword(AuthType $type, mixed $entry, string $expected): void
+    {
+        self::assertSame(['Authorization' => 'Basic ' . base64_encode($expected)], $type->createGitHeaders($entry));
     }
 
     #[Test]

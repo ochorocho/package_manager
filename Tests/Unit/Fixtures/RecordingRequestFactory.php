@@ -6,6 +6,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Fixtures;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Promise\Create;
 use GuzzleHttp\Psr7\Response;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -17,7 +18,7 @@ use TYPO3\CMS\Core\Http\RequestFactory;
 final readonly class RecordingRequestFactory extends RequestFactory
 {
     /**
-     * @param array<string, ResponseInterface> $responses By URL, 404 for all others
+     * @param array<string, ResponseInterface|\Throwable> $responses By URL, 404 for all others
      * @param \ArrayObject<int, RequestInterface> $requests
      */
     public function __construct(
@@ -30,7 +31,9 @@ final readonly class RecordingRequestFactory extends RequestFactory
         $client = new Client(['handler' => HandlerStack::create(function (RequestInterface $request) {
             $this->requests->append($request);
 
-            return \GuzzleHttp\Promise\Create::promiseFor($this->responses[(string)$request->getUri()] ?? new Response(404));
+            $response = $this->responses[(string)$request->getUri()] ?? new Response(404);
+
+            return $response instanceof \Throwable ? Create::rejectionFor($response) : Create::promiseFor($response);
         })]);
 
         return $client->request($method, $uri, $options);

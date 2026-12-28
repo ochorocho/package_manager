@@ -6,8 +6,11 @@ namespace Ochorocho\PackageManager\Tests\Unit\Controller;
 
 use Ochorocho\PackageManager\Controller\RepositoryController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
+use Ochorocho\PackageManager\Dto\RepositoryProblem;
 use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Service\OperationLock;
+use Ochorocho\PackageManager\Service\RemoteRepositoryCheck;
+use Ochorocho\PackageManager\Service\RepositoryDirectoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Test;
@@ -18,11 +21,15 @@ use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class RepositoryControllerTest extends UnitTestCase
 {
+    private ?RemoteRepositoryCheck $remoteCheck = null;
+
     #[Test]
     #[TestWith(['addRepository', ['name' => 'not valid', 'type' => 'vcs', 'url' => 'https://example.com/a']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'package', 'url' => 'https://example.com/a']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'vcs', 'url' => 'ext::sh -c id']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => '../../']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => 'missing/*']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'artifact', 'url' => 'missing']])]
     #[TestWith(['setAuth', ['type' => 'bearer', 'host' => 'https://example.com', 'credentials' => ['token' => 'secret']]])]
     public function invalidConfigurationIsRejectedBeforeAnythingIsChanged(string $action, array $body): void
     {
@@ -67,10 +74,28 @@ final class RepositoryControllerTest extends UnitTestCase
         self::assertStringNotContainsString('secret', $body);
     }
 
+    #[Test]
+    #[TestWith([[], 422, 0])]
+    #[TestWith([['force' => '1'], 200, 1])]
+    public function unconfirmedRepositoryIsOnlyAddedOnRequest(array $body, int $status, int $calls): void
+    {
+        $this->remoteCheck = self::createStub(RemoteRepositoryCheck::class);
+        $this->remoteCheck->method('findProblem')->willReturn(RepositoryProblem::LoginRequired);
+        $repositoryService = $this->createMock(RepositoryService::class);
+        $repositoryService->expects(self::exactly($calls))->method('addRepository')->willReturn(new ComposerResult(true, '', '', 0, false));
+
+        $response = $this->createSubject($repositoryService)
+            ->addRepository((new ServerRequest())->withParsedBody(['name' => 'a', 'type' => 'vcs', 'url' => 'https://example.com/a'] + $body));
+
+        self::assertSame($status, $response->getStatusCode());
+    }
+
     private function createSubject(RepositoryService $repositoryService): RepositoryController
     {
         return new RepositoryController(
             $repositoryService,
+            new RepositoryDirectoryCheck(new EnglishLabels()),
+            $this->remoteCheck ?? self::createStub(RemoteRepositoryCheck::class),
             new OperationLock(new LockFactory()),
             new JsonResponder(new EnglishLabels()),
             new EnglishLabels(),

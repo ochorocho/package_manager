@@ -27,9 +27,12 @@ class JsonResponder
         return new JsonResponse(['status' => 'ok', ...$data], $status);
     }
 
-    public function error(string $message, int $status = 400): JsonResponse
+    /**
+     * @param array<string, mixed> $data For example the "field" that is wrong
+     */
+    public function error(string $message, int $status = 400, array $data = []): JsonResponse
     {
-        return new JsonResponse(['status' => 'error', 'message' => $message], $status);
+        return new JsonResponse(['status' => 'error', 'message' => $message, ...$data], $status);
     }
 
     public function invalidPackageName(): JsonResponse
