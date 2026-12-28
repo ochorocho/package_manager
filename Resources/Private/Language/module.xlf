@@ -97,8 +97,6 @@
             <trans-unit id="composerInfo.diagnostics.platform"><source>Platform Packages</source></trans-unit>
             <trans-unit id="composerInfo.protected.title"><source>Protected Packages</source></trans-unit>
             <trans-unit id="composerInfo.protected.subtitle"><source>Cannot be removed to protect system stability</source></trans-unit>
-            <trans-unit id="composerInfo.callout.title"><source>Better safe than sorry</source></trans-unit>
-            <trans-unit id="composerInfo.callout.body"><source>Installing, updating, removing and restoring packages shows a preview first. Review it carefully before you confirm. Composer has no preview for the other operations, so they only ask for a confirmation.</source></trans-unit>
             <trans-unit id="composerInfo.load.error"><source>Failed to load composer info</source></trans-unit>
 
             <!-- Dependency Tree tab -->
@@ -395,6 +393,7 @@
             <trans-unit id="operation.project"><source>this project</source></trans-unit>
             <trans-unit id="action.self-update"><source>Update Composer</source></trans-unit>
             <trans-unit id="operation.confirm.title"><source>%s: %s</source></trans-unit>
+            <trans-unit id="operation.confirm.noPreview"><source>Composer has no preview for this operation.</source></trans-unit>
             <trans-unit id="operation.confirm.reinstall"><source>Composer deletes the package and installs the same version again. Changes made to its files are lost.</source></trans-unit>
             <trans-unit id="operation.confirm.dump-autoload"><source>Composer writes the files again that tell PHP where to find classes. Packages stay unchanged.</source></trans-unit>
             <trans-unit id="operation.confirm.clear-cache"><source>Composer deletes its downloaded files. The next operations take longer, because packages are downloaded again. Packages stay unchanged.</source></trans-unit>

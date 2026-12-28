@@ -25,6 +25,7 @@ test.describe('Package Manager maintenance', () => {
         const button = frame.getByRole('button', { name: 'Rebuild autoloader' });
         await button.click({ timeout: 60000 });
         await expect(backend.modal.locator).toContainText('Packages stay unchanged');
+        await expect(backend.modal.locator).toContainText('Composer has no preview for this operation');
         await backend.modal.locator.locator('button[name="cancel"]').click();
         await expect(button).toBeEnabled();
 
