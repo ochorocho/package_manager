@@ -9,7 +9,7 @@ import { parseAnsi } from '@ochorocho/package-manager/util/ansi.js';
 export function renderTerminal(output) {
     // On one line, as white space is part of the output.
     return html`
-        <div class="pm-terminal" tabindex="0" role="region" aria-label="${labels.get('operation.error.modal.output')}">${
+        <div class="pm-terminal" role="region" aria-label="${labels.get('operation.error.modal.output')}">${
             parseAnsi(output || labels.get('operation.dryRun.noOutput')).map(({ text, classes }) => classes ? html`<span class="${classes}">${text}</span>` : text)
         }</div>
     `;

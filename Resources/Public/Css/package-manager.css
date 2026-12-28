@@ -53,10 +53,8 @@
     border: 1px solid var(--typo3-component-border-color);
     border-radius: var(--typo3-component-border-radius);
     padding: 1rem;
-    max-height: 250px;
-    overflow-y: auto;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: anywhere;
     line-height: 1.5;
 }
 
