@@ -60,6 +60,34 @@ jobs:
       - name: PHPUnit
         run: ddev exec composer ci:php:unit
 
+  typo3-next:
+    name: PHPUnit + PHPStan (TYPO3 15)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the development version of TYPO3
+        # Without the extensions that do not support it yet
+        run: |
+          echo 'php_version: "8.5"' > .ddev/config.php.yaml
+          jq '.["minimum-stability"] = "dev" | .["prefer-stable"] = true
+            | del(.require["b13/container"], .require["luisasofie/unicorn"], .require["typo3/cms-setup"])
+            | .require |= with_entries(if .key | startswith("typo3/cms-") then .value = "^15.0@dev" else . end)
+            | .["require-dev"]["typo3/testing-framework"] = "^10.0@dev"' .ddev/typo3/composer.json > composer.tmp
+          mv composer.tmp .ddev/typo3/composer.json
+
+      - name: Setup and start DDEV
+        uses: ./.github/actions/setup-ddev
+
+      - name: PHPUnit
+        run: ddev exec composer ci:php:unit
+
+      - name: PHPStan
+        run: ddev exec composer ci:php:stan
+
   playwright:
     name: Playwright E2E (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
@@ -100,6 +128,62 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-report-${{ matrix.shard }}
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
+  playwright-next:
+    name: Playwright E2E TYPO3 15 (${{ matrix.shard }}/2)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Only one package operation runs at a time in a TYPO3 installation,
+        # so parallel tests need one installation each.
+        shard: [1, 2]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the development version of TYPO3
+        # Without the extensions that do not support it yet
+        run: |
+          echo 'php_version: "8.5"' > .ddev/config.php.yaml
+          jq '.["minimum-stability"] = "dev" | .["prefer-stable"] = true
+            | del(.require["b13/container"], .require["luisasofie/unicorn"], .require["typo3/cms-setup"])
+            | .require |= with_entries(if .key | startswith("typo3/cms-") then .value = "^15.0@dev" else . end)
+            | .["require-dev"]["typo3/testing-framework"] = "^10.0@dev"' .ddev/typo3/composer.json > composer.tmp
+          mv composer.tmp .ddev/typo3/composer.json
+
+      - name: Setup and start DDEV
+        uses: ./.github/actions/setup-ddev
+
+      - name: Install npm dependencies
+        run: ddev exec -d /var/www/html npm ci --no-audit --no-fund
+
+      - name: Align Playwright Docker image with installed @playwright/test
+        # The ddev-playwright container's browser binaries are only
+        # compatible with the matching @playwright/test version. Read the
+        # resolved version straight from the installed package.json so a
+        # renovate bump of @playwright/test keeps the image in sync.
+        run: |
+          version=$(ddev exec -d /var/www/html jq -r .version node_modules/@playwright/test/package.json)
+          echo "Detected @playwright/test version: ${version}"
+          ddev dotenv set .ddev/.env.playwright --playwright-docker-image="mcr.microsoft.com/playwright:v${version}-noble"
+          ddev restart
+
+      - name: Run Playwright tests
+        run: ddev playwright test --reporter=list --shard=${{ matrix.shard }}/2
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-next-${{ matrix.shard }}
           path: |
             playwright-report
             test-results
