@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="8" fill="#ff8700"/>
-  <g fill="#fff">
-    <rect x="12" y="16" width="40" height="6" rx="2"/>
-    <rect x="12" y="26" width="30" height="6" rx="2"/>
-    <rect x="12" y="36" width="35" height="6" rx="2"/>
-    <rect x="12" y="46" width="25" height="6" rx="2"/>
-    <circle cx="48" cy="44" r="10" fill="none" stroke="#fff" stroke-width="3"/>
-    <line x1="55" y1="51" x2="60" y2="56" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path fill="#ff8700" d="M0 0h64v64H0z"/><g fill="#fff"><path d="M51.79 23.11l-5-10A2 2 0 0 0 45 12H19c-.76 0-1.45.43-1.79 1.11l-5 10c-.14.28-.21.58-.21.89v26c0 1.1.9 2 2 2h36c1.1 0 2-.9 2-2V24c0-.31-.07-.61-.21-.89M43.76 16l3 6H17.24l3-6zM48 48H16V26h32z"/><path d="M40.41 35.09c-.78-.78-2.05-.78-2.83 0L34 38.67V30c0-1.1-.9-2-2-2s-2 .9-2 2v8.67l-3.59-3.58c-.78-.78-2.05-.78-2.83 0s-.78 2.05 0 2.83l7 7c.39.39.9.59 1.41.59s1.02-.2 1.41-.59l7-7c.78-.78.78-2.05 0-2.83Z"/><path d="M20.24 16h23.52l3 6H17.24z" opacity=".4"/></g></svg>
