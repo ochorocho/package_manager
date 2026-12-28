@@ -69,9 +69,12 @@ export function openAddRepositoryModal(onSuccess) {
             }
             return errors;
         },
-        send: () => addRepository({ name: state.name.trim(), type: state.type, url: state.url.trim() }),
+        send: ({ force }) => addRepository({ name: state.name.trim(), type: state.type, url: state.url.trim(), force }),
+        progress: labels.get('modal.addRepo.checking'),
+        forceLabel: labels.get('modal.addRepo.force'),
         success: () => labels.get('modal.addRepo.success', [state.name.trim()]),
         failure: labels.get('modal.addRepo.error'),
+        fieldIds: { name: 'repo-name', url: 'repo-url' },
         onSuccess,
     });
 }
@@ -112,6 +115,7 @@ function openRemovalModal({ question, ...options }) {
  * Open the credentials modal. Its fields depend on the selected type.
  *
  * @param authTypes definitions from the server, see AuthType::toArray()
+ * @param onSuccess called with type and host of the saved credentials
  */
 export function openSetAuthModal(authTypes, onSuccess) {
     const findAuthType = (value) => authTypes.find((type) => type.value === value);
@@ -199,7 +203,7 @@ export function openSetAuthModal(authTypes, onSuccess) {
         }),
         success: () => labels.get('modal.auth.save.success', [state.host.trim()]),
         failure: labels.get('modal.auth.save.error'),
-        onSuccess,
+        onSuccess: () => onSuccess({ type: state.type, host: state.host.trim() }),
     });
 }
 

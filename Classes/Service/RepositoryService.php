@@ -198,6 +198,14 @@ class RepositoryService
     }
 
     /**
+     * Stored credentials, null if there are none. Never expose the result to the frontend.
+     */
+    public function getAuthEntry(AuthType $type, string $host): mixed
+    {
+        return JsonFile::inProject('auth.json')->read()[$type->value][$host] ?? null;
+    }
+
+    /**
      * Set authentication for a host
      *
      * @param array<string, mixed> $credentials Key-value pairs depending on auth type
@@ -259,9 +267,10 @@ class RepositoryService
      * Only for HTTPS, and only for the exact host and port the credentials are
      * stored for, as Composer does. Never expose the result to the frontend.
      *
+     * @param bool $isGit Whether Git answers, not an API or a Composer repository
      * @return array<string, string> HTTP headers for authentication
      */
-    public function getAuthHeadersForUrl(string $url): array
+    public function getAuthHeadersForUrl(string $url, bool $isGit = false): array
     {
         $parts = parse_url($url);
         if (!is_array($parts) || strtolower($parts['scheme'] ?? '') !== 'https' || !isset($parts['host'])) {
@@ -272,7 +281,8 @@ class RepositoryService
         $data = JsonFile::inProject('auth.json')->read();
 
         foreach (AuthType::cases() as $type) {
-            $headers = $type->createHttpHeaders($data[$type->value][$host] ?? null);
+            $entry = $data[$type->value][$host] ?? null;
+            $headers = $isGit ? $type->createGitHeaders($entry) : $type->createHttpHeaders($entry);
             if ($headers !== []) {
                 return $headers;
             }

@@ -13,11 +13,12 @@ export async function fetchRepositoriesAndAuth() {
     return response.resolve();
 }
 
-export async function addRepository({ name, type, url: repoUrl }) {
+export async function addRepository({ name, type, url: repoUrl, force = false }) {
     const response = await new AjaxRequest(url('add_repository')).post({
         name,
         type,
         url: repoUrl,
+        force: force ? 1 : 0,
     });
     return response.resolve();
 }
@@ -34,6 +35,11 @@ export async function setAuth({ type, host, credentials }) {
         credentials,
     });
     return response.resolve();
+}
+
+export async function checkAuth({ type, host }) {
+    const response = await new AjaxRequest(url('auth_check')).post({ type, host });
+    return (await response.resolve()).credentialStatus;
 }
 
 export async function removeAuth({ type, host }) {

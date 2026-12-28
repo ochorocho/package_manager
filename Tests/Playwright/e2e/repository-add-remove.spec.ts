@@ -2,8 +2,8 @@ import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
  * Exercises the Repositories tab: add a composer repository, confirm it
- * appears in the list, then remove it. No network calls are issued — the
- * repository operations only mutate `composer.json` on the server.
+ * appears in the list, then remove it. The URL has no repository, so it is
+ * only added on request.
  */
 test.describe('Package Manager repositories', () => {
     const repoName = `e2e-repo-${Date.now()}`;
@@ -26,8 +26,19 @@ test.describe('Package Manager repositories', () => {
 
         await modal.locator('#repo-name').fill(repoName);
         await modal.locator('#repo-type').selectOption('composer');
-        await modal.locator('#repo-url').fill(repoUrl);
+        const url = modal.locator('#repo-url');
+        await url.fill(repoUrl);
         await backend.modal.click({ name: /Add Repository/i });
+        await expect(modal.locator('#repo-url-error')).toBeVisible({ timeout: 30000 });
+        const force = modal.getByRole('button', { name: 'Add anyway' });
+        await expect(force).toBeVisible();
+
+        // The answer belongs to the checked URL.
+        await url.fill(`${repoUrl}/other`);
+        await expect(force).toBeHidden();
+        await url.fill(repoUrl);
+        await backend.modal.click({ name: /Add Repository/i });
+        await force.click({ timeout: 30000 });
         await expect(modal).toBeHidden({ timeout: 15000 });
 
         // Repository should appear in the list
@@ -55,6 +66,31 @@ test.describe('Package Manager repositories', () => {
         await expect(name).toBeFocused();
         await expect(name).toHaveValue('not valid!');
         await expect(modal.locator('#repo-url-error')).toBeVisible();
+    });
+
+    test('A directory that does not exist is rejected at the field', async ({ backend }) => {
+        await backend.contentFrame.getByRole('button', { name: /Add Repository/i }).click();
+        const modal = backend.modal.locator;
+        await modal.getByLabel('Repository Name').fill('e2e-missing');
+        await modal.getByLabel('Type').selectOption('path');
+        const path = modal.getByLabel('URL / Path');
+        await path.fill('e2e-missing/*');
+        await backend.modal.click({ name: /Add Repository/i });
+
+        await expect(modal.locator('#repo-url-error')).toHaveText('The directory "e2e-missing" was not found in the project');
+        await expect(path).toBeFocused();
+        await expect(path).toHaveValue('e2e-missing/*');
+        await expect(modal.getByRole('alert')).toHaveCount(0);
+
+        // A directory without package is no mistake, but worth a hint.
+        await path.fill('config');
+        await backend.modal.click({ name: /Add Repository/i });
+        await expect(modal).toBeHidden({ timeout: 15000 });
+        await expect(backend.page.getByText('There is no package in "config" yet')).toBeVisible();
+
+        await backend.contentFrame.getByRole('button', { name: 'Remove repository e2e-missing' }).click();
+        await backend.modal.click({ name: /^Remove$/i });
+        await expect(modal).toBeHidden({ timeout: 15000 });
     });
 
     test('A failed request keeps the input', async ({ backend, page }) => {

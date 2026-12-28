@@ -33,6 +33,32 @@ class RepositoryClient
      */
     public function get(string $url): ResponseInterface
     {
+        return $this->request($url, false);
+    }
+
+    /**
+     * Git servers need other headers for the same credentials. The body is not
+     * loaded, for large repositories it has several megabytes.
+     *
+     * @throws \RuntimeException if there are too many redirects or the URL is not HTTP
+     */
+    public function getFromGit(string $url): ResponseInterface
+    {
+        return $this->request($url, true);
+    }
+
+    /**
+     * The URL in composer.json is the one of packages.json, or of its directory
+     */
+    public static function getPackagesJsonUrl(string $url): string
+    {
+        $url = rtrim($url, '/');
+
+        return str_ends_with($url, '.json') ? $url : $url . '/packages.json';
+    }
+
+    private function request(string $url, bool $isGit): ResponseInterface
+    {
         for ($redirects = 0; $redirects <= self::MAX_REDIRECTS; $redirects++) {
             if (preg_match('#^https?://#i', $url) !== 1) {
                 throw new \RuntimeException('Not an HTTP URL: ' . $url, 1798327801);
@@ -41,10 +67,11 @@ class RepositoryClient
                 'timeout' => self::TIMEOUT,
                 'allow_redirects' => false,
                 'http_errors' => false,
+                'stream' => $isGit,
                 'headers' => [
-                    'Accept' => 'application/json',
+                    'Accept' => $isGit ? '*/*' : 'application/json',
                     'User-Agent' => self::USER_AGENT,
-                    ...$this->repositoryService->getAuthHeadersForUrl($url),
+                    ...$this->repositoryService->getAuthHeadersForUrl($url, $isGit),
                 ],
             ]);
             $location = $response->getHeaderLine('Location');

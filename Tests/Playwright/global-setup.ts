@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -10,7 +10,9 @@ const __dirname = dirname(__filename);
  * starts from a known state:
  *
  *   - drop any leftover `e2e-*` repositories from Build/composer.json
- *   - delete Build/auth.json (auth credentials added during tests)
+ *   - drop the credentials of `e2e-*` hosts from Build/auth.json
+ *
+ * Everything else belongs to the developer and is kept.
  *
  * These files live inside DDEV's web container at /var/www/html/Build/,
  * which is the host path resolved relative to this file.
@@ -41,6 +43,13 @@ export default async function globalSetup(): Promise<void> {
 
     const authJson = resolve(buildDir, 'auth.json');
     if (existsSync(authJson)) {
-        unlinkSync(authJson);
+        const auth = JSON.parse(readFileSync(authJson, 'utf8')) as Record<string, Record<string, unknown>>;
+        const isTestHost = (host: string): boolean => host.startsWith('e2e-');
+        if (Object.values(auth).some((hosts) => Object.keys(hosts).some(isTestHost))) {
+            const cleaned = Object.entries(auth)
+                .map(([type, hosts]) => [type, Object.fromEntries(Object.entries(hosts).filter(([host]) => !isTestHost(host)))] as const)
+                .filter(([, hosts]) => Object.keys(hosts).length > 0);
+            writeFileSync(authJson, JSON.stringify(Object.fromEntries(cleaned), null, 4) + '\n');
+        }
     }
 }
