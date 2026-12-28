@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Composer\Semver\VersionParser;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
@@ -22,7 +23,6 @@ class PackagistService
     private const PACKAGIST_PACKAGE_URL = 'https://packagist.org/packages/%s.json';
     private const CACHE_TTL = 3600; // 1 hour
     public const PER_PAGE = 15;
-    private const MAX_VERSIONS = 20;
     private const TIMEOUT = 10;
 
     public function __construct(
@@ -81,9 +81,9 @@ class PackagistService
     }
 
     /**
-     * Get the most recent versions with their PHP and TYPO3 requirements
+     * Get all versions with their PHP and TYPO3 requirements, releases first
      *
-     * @return array<string, array{version: string, time: string, php: string, typo3: string}>
+     * @return array<string, array{version: string, time: string, php: string, typo3: string, extensions: array<string, string>}>
      * @throws SearchFailedException
      */
     public function getPackageVersions(string $packageName): array
@@ -99,19 +99,25 @@ class PackagistService
     private function getPackage(string $packageName): array
     {
         return $this->getCached(
-            $this->buildCacheKey('package', $packageName),
+            // Not "package", which older versions used for another format.
+            $this->buildCacheKey('details', $packageName),
             'packagist_package',
             sprintf(self::PACKAGIST_PACKAGE_URL, $packageName),
             function (array $data): array {
                 $allVersions = array_filter((array)($data['package']['versions'] ?? []), is_array(...));
-                $stable = array_filter($allVersions, static fn(string|int $version): bool => !str_starts_with((string)$version, 'dev-'), ARRAY_FILTER_USE_KEY);
+                $stable = array_filter($allVersions, static fn(string|int $version): bool => VersionParser::parseStability((string)$version) !== 'dev', ARRAY_FILTER_USE_KEY);
                 $versions = [];
-                foreach (array_slice($allVersions, 0, self::MAX_VERSIONS, true) as $version => $versionData) {
+                foreach ($stable + $allVersions as $version => $versionData) {
                     $versions[$version] = [
                         'version' => (string)$version,
                         'time' => $versionData['time'] ?? '',
                         'php' => $versionData['require']['php'] ?? '',
                         'typo3' => $this->extractTypo3Requirement($versionData['require'] ?? []),
+                        'extensions' => array_filter(
+                            (array)($versionData['require'] ?? []),
+                            static fn(string $name): bool => str_starts_with($name, 'typo3/cms-'),
+                            ARRAY_FILTER_USE_KEY
+                        ),
                     ];
                 }
 

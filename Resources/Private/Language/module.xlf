@@ -223,6 +223,13 @@
             <trans-unit id="packageDetails.source"><source>Source</source></trans-unit>
             <trans-unit id="packageDetails.path"><source>Path</source></trans-unit>
             <trans-unit id="packageDetails.availableVersions"><source>Available Versions</source></trans-unit>
+            <trans-unit id="packageDetails.availableVersions.hint"><source>Only versions that allow the installed TYPO3 and PHP. Other packages can still prevent them.</source></trans-unit>
+            <trans-unit id="packageDetails.availableVersions.unknown"><source>The requirements of these versions are not known, so some may not fit the installed TYPO3 and PHP.</source></trans-unit>
+            <trans-unit id="packageDetails.availableVersions.none"><source>No version of this package allows the installed TYPO3 and PHP.</source></trans-unit>
+            <trans-unit id="packageDetails.availableVersions.more"><source>Show more</source></trans-unit>
+            <trans-unit id="packageDetails.availableVersions.less"><source>Show less</source></trans-unit>
+            <trans-unit id="packageDetails.badge.notCompatible"><source>not compatible</source></trans-unit>
+            <trans-unit id="packageDetails.badge.notChecked"><source>not checked</source></trans-unit>
             <trans-unit id="packageDetails.column.version"><source>Version</source></trans-unit>
             <trans-unit id="packageDetails.column.released"><source>Released</source></trans-unit>
             <trans-unit id="packageDetails.badge.installed"><source>installed</source></trans-unit>
@@ -378,7 +385,7 @@
             <trans-unit id="dependents.error"><source>The dependencies could not be checked</source></trans-unit>
             <trans-unit id="version.title"><source>Install another version</source></trans-unit>
             <trans-unit id="version.label"><source>Version</source></trans-unit>
-            <trans-unit id="version.hint"><source>Examples: 2.1.0 or ^2.1. The version is saved in composer.json. A preview is shown before anything changes.</source></trans-unit>
+            <trans-unit id="version.hint"><source>Examples: 2.1.0 or ^2.1. Compatible versions are suggested, others can be entered. The version is saved in composer.json. A preview is shown before anything changes.</source></trans-unit>
             <trans-unit id="version.check"><source>Check</source></trans-unit>
             <trans-unit id="version.install"><source>Preview installation</source></trans-unit>
             <trans-unit id="version.checking"><source>Checking the version...</source></trans-unit>

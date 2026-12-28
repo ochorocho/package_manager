@@ -8,6 +8,25 @@ import { mountPackageTools } from '@ochorocho/package-manager/modal/package-tool
 import { formatDate } from '@ochorocho/package-manager/util/format.js';
 import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
 
+function renderCompatibility({ isCompatible }) {
+    if (isCompatible === true) {
+        return nothing;
+    }
+    return isCompatible === false
+        ? html`<span class="badge badge-warning ms-1">${labels.get('packageDetails.badge.notCompatible')}</span>`
+        : html`<span class="badge badge-default ms-1">${labels.get('packageDetails.badge.notChecked')}</span>`;
+}
+
+/**
+ * Suffix of the label that explains the list
+ */
+function versionsState(versions) {
+    if (versions.some(({ isCompatible }) => isCompatible === null)) {
+        return 'unknown';
+    }
+    return versions.some(({ isCompatible }) => isCompatible) ? 'hint' : 'none';
+}
+
 /**
  * Fetch the package metadata for `packageName` and open a modal with the
  * details (description, license, available versions, dependencies, …).
@@ -27,7 +46,7 @@ export async function showPackageDetails(packageName) {
     }
 
     const info = data.info;
-    const versionEntries = Object.entries(info.availableVersions || {});
+    const versions = info.availableVersions || [];
 
     const modalContent = html`
         <div class="package-details">
@@ -68,8 +87,9 @@ export async function showPackageDetails(packageName) {
 
             <div class="pm-package-tools"></div>
 
-            ${versionEntries.length > 0 ? html`
+            ${versions.length > 0 ? html`
                 <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h2>
+                <p>${labels.get(`packageDetails.availableVersions.${versionsState(versions)}`)}</p>
                 <div class="pm-bordered pm-scroll-200" tabindex="0" role="region" aria-label="${labels.get('packageDetails.availableVersions')}">
                     <table class="table table-sm table-striped mb-0">
                         <thead>
@@ -79,13 +99,14 @@ export async function showPackageDetails(packageName) {
                             </tr>
                         </thead>
                         <tbody>
-                            ${versionEntries.map(([, vData]) => html`
+                            ${versions.map((vData) => html`
                                 <tr>
                                     <td>
                                         <code>${vData.version}</code>
                                         ${info.versions && info.versions[0] === vData.version ? html`
                                             <span class="badge badge-success ms-1">${labels.get('packageDetails.badge.installed')}</span>
                                         ` : nothing}
+                                        ${renderCompatibility(vData)}
                                     </td>
                                     <td><small>${formatDate(vData.time)}</small></td>
                                 </tr>
@@ -124,6 +145,6 @@ export async function showPackageDetails(packageName) {
         modal,
         mountPoint: modal.querySelector('.pm-package-tools'),
         packageName,
-        versions: versionEntries.map(([, { version }]) => version),
+        versions: versions.filter(({ isCompatible }) => isCompatible !== false).map(({ version }) => version),
     }), { once: true });
 }
