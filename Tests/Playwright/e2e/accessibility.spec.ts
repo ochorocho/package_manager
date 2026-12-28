@@ -19,7 +19,7 @@ const MODULE = ['iframe[name="list_frame"]', 'typo3-package-manager'];
 
 for (const colorScheme of ['light', 'dark'] as const) {
     test.describe(`Accessibility in ${colorScheme} mode`, () => {
-        test('All tabs and the credentials form', async ({ backend, page }) => {
+        test('All pages and the credentials form', async ({ backend, page }) => {
             test.setTimeout(180_000);
             await backend.openPackageManager();
             const frame = backend.contentFrame;
@@ -38,20 +38,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
             await backend.modal.locator.locator('button[name="close"]').click();
             await expect(backend.modal.locator).toBeHidden();
 
-            await frame.getByRole('tab', { name: 'Search Registry' }).click();
+            await backend.openPage('Search Registry');
             await frame.getByRole('searchbox', { name: 'Search packages' }).fill('news');
             await expect(frame.locator('typo3-package-manager-search-panel tbody tr').first()).toBeVisible({ timeout: 30000 });
             await expectNoViolations(page, MODULE);
 
-            await frame.getByRole('tab', { name: 'Composer Info' }).click();
+            await backend.openPage('Composer Info');
             await expect(frame.getByText('Protected Packages')).toBeVisible({ timeout: 60000 });
             await expectNoViolations(page, MODULE);
 
-            await frame.getByRole('tab', { name: 'Dependency Tree' }).click();
+            await backend.openPage('Dependency Tree');
             await expect(frame.getByRole('treeitem').first()).toBeVisible({ timeout: 60000 });
             await expectNoViolations(page, MODULE);
 
-            await frame.getByRole('tab', { name: 'Repositories' }).click();
+            await backend.openPage('Repositories');
             await frame.getByRole('button', { name: 'Add Credentials' }).click();
             await expect(backend.modal.locator.getByLabel('Password')).toBeVisible();
             await backend.modal.click({ name: /Save Credentials/ });
@@ -61,18 +61,18 @@ for (const colorScheme of ['light', 'dark'] as const) {
     });
 }
 
-test('Tabs and the dependency tree work with the keyboard', async ({ backend, page }) => {
+test('Pages and the dependency tree work with the keyboard', async ({ backend, page }) => {
     await backend.openPackageManager();
     const frame = backend.contentFrame;
 
-    await frame.getByRole('tab', { name: 'Installed Packages' }).focus();
+    await backend.pageButton('Installed Packages').focus();
     for (let i = 0; i < 3; i++) {
-        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('Tab');
     }
-    const treeTab = frame.getByRole('tab', { name: 'Dependency Tree' });
-    await expect(treeTab).toBeFocused();
+    const treeButton = backend.pageButton('Dependency Tree');
+    await expect(treeButton).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(treeTab).toHaveAttribute('aria-selected', 'true');
+    await expect(treeButton).toHaveAttribute('aria-current', 'page');
 
     const parent = frame.locator('[role="treeitem"][aria-level="1"][aria-expanded="false"]').first();
     await expect(parent).toBeVisible({ timeout: 60000 });
@@ -89,16 +89,16 @@ test('Tabs and the dependency tree work with the keyboard', async ({ backend, pa
     await expect(node).toHaveAttribute('aria-expanded', 'false');
 });
 
-test('Search and active tab survive tab changes and a reload', async ({ backend }) => {
+test('Search and active page survive page changes and a reload', async ({ backend }) => {
     await backend.openPackageManager();
     const frame = backend.contentFrame;
     const search = frame.getByRole('searchbox', { name: 'Search packages' });
 
-    await frame.getByRole('tab', { name: 'Search Registry' }).click();
+    await backend.openPage('Search Registry');
     await search.fill('news');
-    await frame.getByRole('tab', { name: 'Installed Packages' }).click();
+    await backend.openPage('Installed Packages');
     await expect(search).toBeHidden();
-    await frame.getByRole('tab', { name: 'Search Registry' }).click();
+    await backend.openPage('Search Registry');
     await expect(search).toHaveValue('news');
 
     // Give the delayed search time to start, it stores the query.
@@ -169,7 +169,7 @@ test('A list that fails to load can be loaded again', async ({ backend, page }) 
         contentType: 'application/json',
         body: JSON.stringify({ status: 'error', message: 'composer.json is broken' }),
     }), { times: 1 });
-    await frame.getByRole('tab', { name: 'Repositories' }).click();
+    await backend.openPage('Repositories');
 
     await expect(frame.locator('typo3-package-manager').getByRole('alert')).toContainText('composer.json is broken');
     await frame.getByRole('button', { name: 'Try again' }).click();
@@ -179,7 +179,7 @@ test('A list that fails to load can be loaded again', async ({ backend, page }) 
 test('Buttons of a card are next to its title, or below if there is no space', async ({ backend, page }) => {
     await backend.openPackageManager();
     const frame = backend.contentFrame;
-    await frame.getByRole('tab', { name: 'Repositories' }).click();
+    await backend.openPage('Repositories');
     const button = frame.getByRole('button', { name: 'Add Credentials' });
     const text = frame.locator('.card-header-body', { hasText: 'Authentication' });
     await expect(button).toBeVisible();
@@ -199,7 +199,7 @@ test('Buttons of a card are next to its title, or below if there is no space', a
 test('The dependency tree scrolls with the page and keeps its buttons visible', async ({ backend, page }) => {
     await backend.openPackageManager();
     const frame = backend.contentFrame;
-    await frame.getByRole('tab', { name: 'Dependency Tree' }).click();
+    await backend.openPage('Dependency Tree');
     const tree = frame.getByRole('tree');
     await expect(tree).toBeVisible({ timeout: 60000 });
     await frame.getByRole('button', { name: 'Level 1' }).click();

@@ -3,16 +3,13 @@
     <file source-language="en" datatype="plaintext" original="messages" date="2026-04-16T00:00:00Z" product-name="package_manager">
         <header/>
         <body>
-            <!-- Shell: tabs + refresh -->
-            <trans-unit id="tab.installed"><source>Installed Packages</source></trans-unit>
-            <trans-unit id="tab.search"><source>Search Registry</source></trans-unit>
-            <trans-unit id="tab.composer"><source>Composer Info</source></trans-unit>
-            <trans-unit id="tab.dependencies"><source>Dependency Tree</source></trans-unit>
-            <trans-unit id="tab.repositories"><source>Repositories</source></trans-unit>
-            <trans-unit id="shell.refresh"><source>Refresh</source></trans-unit>
-            <trans-unit id="shell.refresh.title"><source>Refresh packages</source></trans-unit>
-            <trans-unit id="shell.refresh.success"><source>Packages refreshed</source></trans-unit>
-            <trans-unit id="shell.refresh.error"><source>Failed to refresh packages</source></trans-unit>
+            <!-- Pages of the module -->
+            <trans-unit id="page.installed"><source>Installed Packages</source></trans-unit>
+            <trans-unit id="page.search"><source>Search Registry</source></trans-unit>
+            <trans-unit id="page.composer"><source>Composer Info</source></trans-unit>
+            <trans-unit id="page.dependencies"><source>Dependency Tree</source></trans-unit>
+            <trans-unit id="page.repositories"><source>Repositories</source></trans-unit>
+            <trans-unit id="page.refresh"><source>Refresh</source></trans-unit>
 
             <!-- PHP binary for Composer and the TYPO3 CLI -->
             <trans-unit id="phpBinary.error.title"><source>Composer can not be used</source></trans-unit>
@@ -24,7 +21,7 @@
             <trans-unit id="notification.warning"><source>Warning</source></trans-unit>
             <trans-unit id="notification.error"><source>Error</source></trans-unit>
 
-            <!-- Installed tab -->
+            <!-- Installed page -->
             <trans-unit id="installed.loading"><source>Loading installed packages...</source></trans-unit>
             <trans-unit id="installed.load.error"><source>Failed to load installed packages</source></trans-unit>
             <trans-unit id="installed.card.title"><source>Installed Packages</source></trans-unit>
@@ -43,7 +40,7 @@
             <trans-unit id="installed.badge.update.blocked"><source>Version %s is available, but an update does not install it. You can choose it in the details of the package.</source></trans-unit>
             <trans-unit id="installed.action.update.title"><source>Update to %s</source></trans-unit>
 
-            <!-- Search tab -->
+            <!-- Search page -->
             <trans-unit id="search.input.placeholder"><source>Search packages across all repositories...</source></trans-unit>
             <trans-unit id="search.input.hint"><source>Enter at least 2 characters to search</source></trans-unit>
             <trans-unit id="search.placeholder.title"><source>Search TYPO3 Extensions</source></trans-unit>
@@ -67,7 +64,7 @@
             <trans-unit id="search.suggestions.description"><source>These packages enhance %s but are not required:</source></trans-unit>
             <trans-unit id="search.suggestions.install"><source>Install</source></trans-unit>
 
-            <!-- Composer Info tab -->
+            <!-- Composer Info page -->
             <trans-unit id="composerInfo.loading"><source>Loading composer info...</source></trans-unit>
             <trans-unit id="composerInfo.binary.title"><source>Composer Binary</source></trans-unit>
             <trans-unit id="composerInfo.binary.status"><source>Status</source></trans-unit>
@@ -105,7 +102,7 @@
             <trans-unit id="composerInfo.checks.error"><source>The checks of Composer failed</source></trans-unit>
             <trans-unit id="composerInfo.load.error"><source>Failed to load composer info</source></trans-unit>
 
-            <!-- Dependency Tree tab -->
+            <!-- Dependency Tree page -->
             <trans-unit id="dependencyTree.loading"><source>Loading dependency tree...</source></trans-unit>
             <trans-unit id="dependencyTree.title"><source>Dependency Tree</source></trans-unit>
             <trans-unit id="dependencyTree.subtitle"><source>%s packages</source></trans-unit>
@@ -121,7 +118,7 @@
             <trans-unit id="dependencyTree.deps.other"><source>%s deps</source></trans-unit>
             <trans-unit id="dependencyTree.load.error"><source>Failed to load dependency tree</source></trans-unit>
 
-            <!-- Repositories tab -->
+            <!-- Repositories page -->
             <trans-unit id="repositories.loading"><source>Loading repositories...</source></trans-unit>
             <trans-unit id="repositories.title"><source>Configured Repositories</source></trans-unit>
             <trans-unit id="repositories.subtitle"><source>%s repositories</source></trans-unit>
@@ -310,7 +307,7 @@
             <trans-unit id="composer.error.packageNotFound"><source>Package "%s" was not found, or has no version that fits your project.</source></trans-unit>
             <trans-unit id="composer.error.conflict"><source>The package does not fit the packages that are already required:</source></trans-unit>
             <trans-unit id="composer.error.platform"><source>The package does not fit the PHP version or PHP extensions of the server:</source></trans-unit>
-            <trans-unit id="composer.error.authentication"><source>The repository requires credentials. Add them in the Repositories tab.</source></trans-unit>
+            <trans-unit id="composer.error.authentication"><source>The repository requires credentials. Add them on the page Repositories.</source></trans-unit>
             <trans-unit id="composer.error.network"><source>A download failed. Check the internet connection of the server and try again.</source></trans-unit>
             <trans-unit id="phpBinary.error.notAbsolute"><source>The configured PHP binary "%s" is not an absolute path. Correct it in Settings &gt; Extension Configuration &gt; package_manager &gt; phpBinary.</source></trans-unit>
             <trans-unit id="phpBinary.error.invalid"><source>The configured PHP binary can not be used: %s. Correct it in Settings &gt; Extension Configuration &gt; package_manager &gt; phpBinary.</source></trans-unit>
@@ -342,7 +339,8 @@
             <trans-unit id="error.repositoryProblem.noGitRepository"><source>There is no Git repository at this URL. Subversion and Mercurial can not be checked.</source></trans-unit>
             <trans-unit id="error.repositoryUrl.artifact"><source>Please enter a directory inside the project, relative to its root and without "..". Example: artifacts</source></trans-unit>
             <trans-unit id="error.authHost"><source>Please enter a host name with an optional port, such as repo.example.org or repo.example.org:8443</source></trans-unit>
-            <trans-unit id="error.composerNotFound"><source>Composer was not found. The tab "Composer Info" offers to download it.</source></trans-unit>
+            <trans-unit id="error.cachePage"><source>This page has no cache</source></trans-unit>
+            <trans-unit id="error.composerNotFound"><source>Composer was not found. The page "Composer Info" offers to download it.</source></trans-unit>
             <trans-unit id="error.composerAvailable"><source>Composer is available, so there is no need to download it.</source></trans-unit>
             <trans-unit id="error.composerNotDownloaded"><source>This Composer was not downloaded by the module. Please update it where it was installed.</source></trans-unit>
             <trans-unit id="error.composerDownload.openssl"><source>PHP needs the extension "openssl" to verify the download.</source></trans-unit>

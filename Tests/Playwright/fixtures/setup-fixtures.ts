@@ -111,7 +111,7 @@ export class BackendHelper {
 
     /**
      * Open the Package Manager module and wait for it to be interactive.
-     * Reset to the Installed Packages tab if we've been somewhere else.
+     * Reset to the page Installed Packages if we've been somewhere else.
      */
     async openPackageManager(): Promise<void> {
         await this.gotoModule('package_manager');
@@ -120,7 +120,7 @@ export class BackendHelper {
             timeout: 20000,
         });
         // Wait for the custom element to upgrade and its first Lit render
-        // to commit. At that point the nav-tabs children are in the DOM.
+        // to commit.
         await this.contentFrame.locator('typo3-package-manager').evaluate(
             async (el: Element) => {
                 await customElements.whenDefined('typo3-package-manager');
@@ -130,15 +130,20 @@ export class BackendHelper {
                 }
             }
         );
-        const installedTab = this.contentFrame.locator(
-            'button.nav-link:has-text("Installed")'
-        );
-        await expect(installedTab).toBeVisible({ timeout: 20000 });
-        // Always start tests from the Installed tab so per-spec beforeEach
-        // hooks can assume a known starting state.
-        if (!(await installedTab.evaluate((el) => el.classList.contains('active')))) {
-            await installedTab.click();
-        }
+        // Per-spec beforeEach hooks can assume a known page.
+        await this.openPage('Installed Packages');
+    }
+
+    /**
+     * Button in the document header that opens a page of the module
+     */
+    pageButton(name: string): Locator {
+        return this.contentFrame.locator('.module-docheader').getByRole('button', { name, exact: true });
+    }
+
+    async openPage(name: string): Promise<void> {
+        await this.pageButton(name).click();
+        await expect(this.pageButton(name)).toHaveAttribute('aria-current', 'page');
     }
 }
 

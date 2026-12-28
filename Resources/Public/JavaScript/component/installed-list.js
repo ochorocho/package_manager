@@ -81,7 +81,7 @@ export class InstalledList extends BusyState(LitElement) {
         document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
-    async refresh() {
+    async refresh({ force = false } = {}) {
         this.loading = true;
         this.error = null;
         try {
@@ -93,7 +93,15 @@ export class InstalledList extends BusyState(LitElement) {
         } finally {
             this.loading = false;
         }
-        this.refreshOutdated();
+        this.refreshOutdated({ force });
+    }
+
+    /**
+     * Everything on this page, with new results of Composer
+     */
+    checkForUpdates() {
+        this.refresh({ force: true });
+        this.querySelector('typo3-package-manager-security-audit')?.refresh({ force: true });
     }
 
     async refreshOutdated({ force = false } = {}) {
@@ -230,8 +238,8 @@ export class InstalledList extends BusyState(LitElement) {
             actions: html`
                 <button type="button" class="btn btn-default btn-sm"
                     title="${labels.get('installed.updates.button.title')}"
-                    @click=${() => this.refreshOutdated({ force: true })}
-                    ?disabled=${this.loadingUpdates}>
+                    @click=${() => this.checkForUpdates()}
+                    ?disabled=${this.busy || this.loading || this.loadingUpdates}>
                     <typo3-backend-icon identifier="actions-refresh" size="small"></typo3-backend-icon>
                     ${labels.get('installed.updates.button')}
                 </button>

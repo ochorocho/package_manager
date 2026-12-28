@@ -99,9 +99,17 @@ class ComposerController
      */
     public function clearCache(ServerRequestInterface $request): ResponseInterface
     {
-        $this->packageSearchService->clearCache();
-        $this->phpBinaryProvider->clearCache();
-        $this->diagnosisService->clearCache();
+        switch (RequestInput::fromBody($request->getParsedBody())->getString('page')) {
+            case 'search':
+                $this->packageSearchService->clearCache();
+                break;
+            case 'composer':
+                $this->phpBinaryProvider->clearCache();
+                $this->diagnosisService->clearCache();
+                break;
+            default:
+                return $this->json->error($this->labels->get('error.cachePage'));
+        }
 
         return $this->json->success();
     }
