@@ -23,7 +23,10 @@ const SHOWN_KEY = 'package-manager.shown-operation';
 /**
  * Composer can't preview these, so they only need a confirmation.
  */
-const KINDS_WITHOUT_DRY_RUN = ['reinstall', 'dump-autoload', 'clear-cache', 'self-update'];
+const KINDS_WITHOUT_DRY_RUN = [
+    'reinstall', 'dump-autoload', 'clear-cache', 'self-update',
+    'upgrade-continue', 'upgrade-wizard', 'reference-index', 'language-packs',
+];
 
 const POLL_INTERVAL_MS = 1000;
 /**
@@ -65,6 +68,7 @@ function progressMessage({ kind, dryRun }, displayName) {
  */
 async function waitForResult(operation, displayName) {
     const { id } = operation;
+    const wasRunning = !operation.isDone;
     const message = progressMessage(operation, displayName);
     let current = operation;
     let lastAnswer = Date.now();
@@ -96,6 +100,12 @@ async function waitForResult(operation, displayName) {
         }
     }
 
+    if (wasRunning && !current.dryRun && current.kind === 'upgrade' && current.result?.success) {
+        // This page belongs to the old version of TYPO3. The new one shows the result.
+        top.location.reload();
+        return new Promise(() => {});
+    }
+
     // Shared by all tabs, so a page that is opened later doesn't show it again.
     ClientStorage.set(SHOWN_KEY, id);
     return current.result;
@@ -113,9 +123,13 @@ async function waitForResult(operation, displayName) {
  *                     Empty for the whole project.
  * @param displayName  what the texts call the packages
  * @param options      further parameters of the endpoint, e.g. `patchOnly`
+ * @param isConfirmed  the user was already asked
+ * @param confirmPreview asks further questions after the preview, resolves to more parameters or null
  * @returns true if the operation completed successfully, false otherwise.
  */
-export async function runOperation(kind, packages, { displayName = describePackages(kind, packages), options = {} } = {}) {
+export async function runOperation(kind, packages, {
+    displayName = describePackages(kind, packages), options = {}, isConfirmed = false, confirmPreview = async () => ({}),
+} = {}) {
     if (isBusy()) {
         return false;
     }
@@ -125,14 +139,18 @@ export async function runOperation(kind, packages, { displayName = describePacka
     const parameters = packages.length > 0 ? { ...options, packages } : { ...options, all: true };
 
     try {
-        const confirmation = KINDS_WITHOUT_DRY_RUN.includes(kind)
-            ? await confirmOperation(kind, displayName)
-            : await previewOperation(kind, packages, parameters, displayName);
-        if (confirmation === null) {
+        let confirmation = { confirmed: true };
+        if (!isConfirmed) {
+            confirmation = KINDS_WITHOUT_DRY_RUN.includes(kind)
+                ? await confirmOperation(kind, displayName)
+                : await previewOperation(kind, packages, parameters, displayName);
+        }
+        const answers = confirmation === null ? null : await confirmPreview();
+        if (answers === null) {
             return false;
         }
 
-        const operation = await startOperation(kind, { ...parameters, ...confirmation, dryRun: false });
+        const operation = await startOperation(kind, { ...parameters, ...confirmation, ...answers, dryRun: false });
         return showResult(kind, packages, await waitForResult(operation, displayName));
     } catch (error) {
         await showFailure(error, actionLabel);

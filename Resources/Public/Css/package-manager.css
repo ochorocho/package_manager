@@ -70,6 +70,10 @@
     overflow-wrap: anywhere;
 }
 
+.pm-preserve-lines {
+    white-space: pre-line;
+}
+
 /* Not behind the headers when it gets the focus. */
 .pm-sticky-table :is(a, button, input, summary) {
     scroll-margin-block: calc(var(--pm-sticky-top) + 3.5rem) 1rem;

@@ -11,6 +11,7 @@ use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Exception\OperationInProgressException;
 use Ochorocho\PackageManager\Http\JsonResponder;
+use Ochorocho\PackageManager\Http\OperationResponder;
 use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerOutputParser;
@@ -234,12 +235,16 @@ final class OperationControllerTest extends UnitTestCase
     private function createSubject(BackgroundOperationService $operationService, ?PackageInformationService $packageInformation = null): OperationController
     {
         return new OperationController(
-            $operationService,
+            new OperationResponder(
+                $operationService,
+                new ComposerOutputParser(new EnglishLabels()),
+                new Context(),
+                new JsonResponder(new EnglishLabels()),
+                new EnglishLabels(),
+            ),
             $packageInformation ?? self::createStub(PackageInformationService::class),
             new PackageProtectionService(self::createStub(ExtensionConfiguration::class)),
             self::createStub(ComposerBinaryProvider::class),
-            new ComposerOutputParser(new EnglishLabels()),
-            new Context(),
             new JsonResponder(new EnglishLabels()),
             new EnglishLabels(),
         );

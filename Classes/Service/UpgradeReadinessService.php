@@ -8,13 +8,15 @@ use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Information\Typo3Version;
 
 /**
  * Checks what prevents the next major version of TYPO3. Changes nothing.
  *
- * @phpstan-type Package array{name: string, version: string, status: 'ready'|'update'|'local'|'blocked'|'unknown', constraint: string, newVersion: string}
+ * @phpstan-import-type Wizard from UpgradeWizardList
+ * @phpstan-type Package array{name: string, version: string, status: 'ready'|'update'|'local'|'blocked'|'unknown', constraint: string, newVersion: string, isFixed: bool}
  */
 class UpgradeReadinessService
 {
@@ -27,6 +29,8 @@ class UpgradeReadinessService
         private readonly PackageDetailsService $packageDetails,
         private readonly UpgradeWizardList $upgradeWizards,
         private readonly Typo3Version $typo3Version,
+        private readonly UpgradePermission $upgradePermission,
+        private readonly UpgradeProgress $upgradeProgress,
     ) {}
 
     /**
@@ -37,12 +41,13 @@ class UpgradeReadinessService
      *     php: array{version: string, constraint: string, isMet: bool},
      *     missingExtensions: list<string>,
      *     freeSpace: array{megabytes: int, isMet: bool}|null,
-     *     wizards: list<string>,
+     *     wizards: list<Wizard>,
      *     packages: list<Package>,
-     *     upgrade: array{packages: list<string>, commands: list<string>}
+     *     upgrade: array{packages: list<string>, commands: list<string>, isAllowed: bool, continue: list<string>, restore: list<string>}
      * } "version" is null if there is no next major version, not even in development.
      *   "freeSpace" is null if it is not known.
      * @throws ComposerCommandFailedException
+     * @throws ComposerNotFoundException
      */
     public function check(): array
     {
@@ -56,7 +61,7 @@ class UpgradeReadinessService
         $packages = $version === null ? [] : $this->checkPackages($version, $installed, $corePackages);
         $command = $version === null
             ? null
-            : UpgradeCommand::create($version, $this->packageInformation->getRequirements(), array_keys($corePackages), $packages);
+            : UpgradeCommand::create($version, $this->packageInformation->getRequirements(), $this->getCoreNames($corePackages), $packages);
 
         return [
             'major' => $major,
@@ -67,8 +72,25 @@ class UpgradeReadinessService
             'freeSpace' => $this->getFreeSpace(),
             'wizards' => $version === null ? [] : $this->upgradeWizards->getOpenWizards(),
             'packages' => $packages,
-            'upgrade' => ['packages' => $command->packages ?? [], 'commands' => $command->commands ?? []],
+            'upgrade' => [
+                'packages' => $command->packages ?? [],
+                'commands' => $command->commands ?? [],
+                'isAllowed' => $this->upgradePermission->isGranted(),
+                ...$this->upgradeProgress->getCommands(),
+            ],
         ];
+    }
+
+    /**
+     * With system extensions that became part of another one. A project can still
+     * require them, such as "typo3/cms-setup", although they are not installed.
+     *
+     * @param array<string, array<string, mixed>> $corePackages
+     * @return list<string>
+     */
+    private function getCoreNames(array $corePackages): array
+    {
+        return array_values(array_unique([...array_keys($corePackages), ...array_merge(...array_column($corePackages, 'replaces'))]));
     }
 
     /**
@@ -139,6 +161,8 @@ class UpgradeReadinessService
                 },
                 'constraint' => (string)($blocking !== [] ? reset($blocking) : $requirements[self::CORE] ?? reset($requirements)),
                 'newVersion' => (string)$newVersion,
+                // Composer only looks for stable releases if it has to choose a version.
+                'isFixed' => $isLocal || VersionParser::parseStability((string)$package['version']) !== 'stable',
             ];
         }
 

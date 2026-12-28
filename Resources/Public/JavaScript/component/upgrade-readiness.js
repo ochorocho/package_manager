@@ -9,7 +9,10 @@ import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
 import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
-import { previewOnly } from '@ochorocho/package-manager/util/operation-runner.js';
+import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { previewOnly, runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
+import { confirmUpgrade } from '@ochorocho/package-manager/util/upgrade-modal.js';
+import { renderWizards } from '@ochorocho/package-manager/util/upgrade-wizards.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 const UPGRADE_GUIDE = 'https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/Administration/Upgrade/Major/Index.html';
@@ -40,6 +43,21 @@ export class UpgradeReadiness extends BusyState(LitElement) {
         this.loading = false;
         this.error = null;
         this.sort = { key: 'status', direction: 'ascending' };
+        this._onOperationCompleted = ({ detail }) => {
+            if (detail.kind === 'upgrade-wizard' && this.readiness !== null) {
+                this.load();
+            }
+        };
+    }
+
+    connectedCallback() {
+        super.connectedCallback();
+        document.addEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
+    }
+
+    disconnectedCallback() {
+        super.disconnectedCallback();
+        document.removeEventListener(EVENTS.OPERATION_COMPLETED, this._onOperationCompleted);
     }
 
     createRenderRoot() {
@@ -109,7 +127,7 @@ export class UpgradeReadiness extends BusyState(LitElement) {
                 ` : nothing}
                 <li>${this.renderResult(wizards.length === 0)}
                     ${labels.get(wizards.length === 0 ? 'upgrade.wizards.none' : 'upgrade.wizards')}
-                    ${wizards.length > 0 ? html`<ul>${wizards.map((title) => html`<li>${title}</li>`)}</ul>` : nothing}</li>
+                    ${renderWizards(wizards, this.busy)}</li>
                 <li>${this.renderResult(ready === packages.length)}
                     ${labels.get('upgrade.packages', [ready, packages.length, major])}</li>
             </ul>
@@ -133,6 +151,14 @@ export class UpgradeReadiness extends BusyState(LitElement) {
                 @click=${() => previewOnly('require', upgrade.packages, `TYPO3 ${major}`)}>
                 <typo3-backend-icon identifier="actions-eye" size="small"></typo3-backend-icon> ${labels.get('upgrade.preview')}
             </button>
+            ${upgrade.isAllowed ? html`
+                <h3 class="h4 mt-4">${labels.get('upgrade.start')}</h3>
+                <p>${labels.get('upgrade.start.hint')}</p>
+                <button type="button" class="btn btn-warning" name="upgrade" ?disabled=${this.busy} @click=${() => runOperation('upgrade', [], {
+                    displayName: `TYPO3 ${major}`,
+                    confirmPreview: () => confirmUpgrade(major, upgrade),
+                })}>${labels.get('upgrade.start.button', [major])}</button>
+            ` : html`<p class="mt-3 mb-0">${labels.get('upgrade.notAllowed')}</p>`}
         `;
     }
 

@@ -97,5 +97,10 @@ export async function startOperation(kind, body) {
  */
 export async function fetchOperation() {
     const response = await new AjaxRequest(url('operation')).get();
-    return (await response.resolve()).operation;
+    const { operation } = await response.resolve();
+    // PHP can fail while Composer replaces its files. With "display_errors" the answer still has the status 200.
+    if (operation === undefined) {
+        throw new Error('The answer is not valid.');
+    }
+    return operation;
 }

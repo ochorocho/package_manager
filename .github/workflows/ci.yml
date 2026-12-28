@@ -105,3 +105,51 @@ jobs:
             test-results
           retention-days: 7
           if-no-files-found: ignore
+
+  upgrade:
+    name: Upgrade to TYPO3 15
+    runs-on: ubuntu-latest
+    # TYPO3 15 is still in development, so its changes must not block this repository.
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup and start DDEV
+        uses: ./.github/actions/setup-ddev
+
+      - name: Install npm dependencies
+        run: ddev exec -d /var/www/html npm ci --no-audit --no-fund
+
+      - name: Align Playwright Docker image with installed @playwright/test
+        # The ddev-playwright container's browser binaries are only
+        # compatible with the matching @playwright/test version. Read the
+        # resolved version straight from the installed package.json so a
+        # renovate bump of @playwright/test keeps the image in sync.
+        run: |
+          version=$(ddev exec -d /var/www/html jq -r .version node_modules/@playwright/test/package.json)
+          echo "Detected @playwright/test version: ${version}"
+          ddev dotenv set .ddev/.env.playwright --playwright-docker-image="mcr.microsoft.com/playwright:v${version}-noble"
+          ddev restart
+
+      - name: Start a TYPO3 14 to upgrade
+        run: ddev exec -d /var/www/html bash Tests/Upgrade/start.sh
+
+      - name: Upgrade it in the module
+        run: ddev playwright test --config=playwright.upgrade.config.ts --reporter=list
+
+      - name: PHPUnit with TYPO3 15
+        run: ddev exec -d /var/www/html bash Tests/Upgrade/unit-tests.sh
+
+      - name: Upload Playwright artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report-upgrade
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+          if-no-files-found: ignore

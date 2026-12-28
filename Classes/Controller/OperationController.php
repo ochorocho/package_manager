@@ -4,25 +4,19 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Controller;
 
-use Ochorocho\PackageManager\Dto\Operation;
 use Ochorocho\PackageManager\Dto\OperationOptions;
-use Ochorocho\PackageManager\Dto\OperationState;
 use Ochorocho\PackageManager\Dto\PackageName;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Http\JsonResponder;
+use Ochorocho\PackageManager\Http\OperationResponder;
 use Ochorocho\PackageManager\Http\RequestInput;
-use Ochorocho\PackageManager\Service\BackgroundOperationService;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
-use Ochorocho\PackageManager\Service\ComposerOutputParser;
 use Ochorocho\PackageManager\Service\Labels;
-use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\PackageInformationService;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
-use TYPO3\CMS\Core\Context\Context;
-use TYPO3\CMS\Core\Http\JsonResponse;
 
 /**
  * Starts package operations and returns their result
@@ -38,12 +32,10 @@ use TYPO3\CMS\Core\Http\JsonResponse;
 class OperationController
 {
     public function __construct(
-        private readonly BackgroundOperationService $operationService,
+        private readonly OperationResponder $operations,
         private readonly PackageInformationService $packageInformation,
         private readonly PackageProtectionService $protectionService,
         private readonly ComposerBinaryProvider $composerBinaryProvider,
-        private readonly ComposerOutputParser $outputParser,
-        private readonly Context $context,
         private readonly JsonResponder $json,
         private readonly Labels $labels,
     ) {}
@@ -112,8 +104,8 @@ class OperationController
         $options = new OperationOptions($input->getBool('patchOnly'), $input->getBool('minimalChanges'), $input->getBool('dev'));
 
         return $dryRun
-            ? $this->startOperation($kind, $packages, true, $options)
-            : $this->startPreviewedOperation($input->getString('previewId'), $kind, $packages, $options);
+            ? $this->operations->start($kind, $packages, true, $options)
+            : $this->operations->startPreviewed($input->getString('previewId'), $kind, $packages, $options);
     }
 
     /**
@@ -147,14 +139,14 @@ class OperationController
 
         if (in_array($kind, ['install', 'bump'], true)) {
             return $input->getBool('dryRun', true)
-                ? $this->startOperation($kind, [], true, new OperationOptions())
-                : $this->startPreviewedOperation($input->getString('previewId'), $kind, [], new OperationOptions());
+                ? $this->operations->start($kind, [], true, new OperationOptions())
+                : $this->operations->startPreviewed($input->getString('previewId'), $kind, [], new OperationOptions());
         }
         if (!$input->getBool('confirmed')) {
             return $this->json->error($this->labels->get('error.confirmationRequired'));
         }
 
-        return $this->startOperation($kind, $packages, false, new OperationOptions());
+        return $this->operations->start($kind, $packages, false, new OperationOptions());
     }
 
     /**
@@ -162,97 +154,6 @@ class OperationController
      */
     public function getOperation(ServerRequestInterface $request): ResponseInterface
     {
-        $operation = $this->operationService->getCurrent();
-
-        return $this->json->success([
-            'operation' => $operation === null ? null : $this->describeOperation($operation),
-        ]);
-    }
-
-    /**
-     * Only what the user saw in the preview is executed
-     *
-     * @param 'require'|'update'|'remove'|'install'|'bump' $kind
-     * @param list<string> $packages
-     */
-    private function startPreviewedOperation(string $previewId, string $kind, array $packages, OperationOptions $options): JsonResponse
-    {
-        if ($previewId === '') {
-            return $this->json->error($this->labels->get('error.confirmationRequired'));
-        }
-        if (!$this->operationService->isPreviewed($previewId, $kind, $packages, $options, $this->getUserId())) {
-            return $this->json->error($this->labels->get('error.previewOutdated'), 409);
-        }
-
-        return $this->startOperation($kind, $packages, false, $options);
-    }
-
-    /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump'|'self-update' $kind
-     * @param list<string> $packages
-     */
-    private function startOperation(string $kind, array $packages, bool $dryRun, OperationOptions $options): JsonResponse
-    {
-        return $this->json->run(fn(): array => [
-            'operation' => $this->describeOperation(
-                $this->operationService->start($kind, $packages, $dryRun, $options, $this->getUserId())
-            ),
-        ], 202);
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function describeOperation(Operation $operation): array
-    {
-        $result = $operation->result === null ? null : $this->describeResult($operation->result);
-        if ($result !== null && $operation->state === OperationState::Aborted) {
-            // The first line is the reason, output of the process may follow.
-            $result['parsed']['errors'] = [explode("\n", $result['errorOutput'])[0]];
-        }
-
-        return [
-            'id' => $operation->id,
-            'kind' => $operation->kind,
-            'packages' => $operation->packages,
-            'dryRun' => $operation->dryRun,
-            'isDone' => $operation->state->isDone(),
-            'isOwn' => $operation->userId === $this->getUserId(),
-            'result' => $result,
-        ];
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    private function describeResult(OperationResult $result): array
-    {
-        $composer = $result->composer;
-        $parsed = $this->outputParser->parse($composer->output, $composer->errorOutput, $composer->success);
-
-        return [
-            'status' => $composer->success ? 'ok' : 'error',
-            'success' => $composer->success,
-            'operation' => $result->kind,
-            'packages' => $result->packages,
-            'dryRun' => $composer->isDryRun,
-            'command' => $composer->command,
-            'output' => $result->combinedOutput,
-            'errorOutput' => $composer->errorOutput,
-            'exitCode' => $composer->exitCode,
-            'parsed' => $parsed,
-            // Only the packages whose files are replaced
-            'localChanges' => array_intersect_key($result->localChanges ?? [], array_column($parsed['operations'], 'action', 'package')),
-            'extensionSetupRan' => $result->ranExtensionSetup(),
-            'extensionSetupSuccess' => $result->extensionSetupSucceeded(),
-            'extensionSetupOutput' => trim(($result->extensionSetup->output ?? '') . "\n" . ($result->extensionSetup->errorOutput ?? '')),
-            'cacheFlushRan' => $result->ranCacheFlush(),
-            'cacheFlushSuccess' => $result->cacheFlushSucceeded(),
-        ];
-    }
-
-    private function getUserId(): int
-    {
-        return (int)$this->context->getPropertyFromAspect('backend.user', 'id', 0);
+        return $this->operations->getCurrent();
     }
 }

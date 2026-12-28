@@ -36,8 +36,8 @@ final readonly class UpgradeCommand
         $constraint = self::getConstraint($version);
         $names = array_fill_keys($corePackages, $constraint);
         foreach ($packages as $package) {
-            // The version of a local package is the one of its directory.
-            if ($package['status'] !== 'local') {
+            // The version of a local package is the one of its directory. Others that already fit can stay as they are.
+            if ($package['status'] !== 'local' && !($package['status'] === 'ready' && $package['isFixed'])) {
                 $names[$package['name']] = $package['status'] === 'update' ? '^' . ltrim($package['newVersion'], 'v') : '';
             }
         }
@@ -46,7 +46,8 @@ final readonly class UpgradeCommand
         $all = $production + $development;
 
         return new self(
-            self::format($all, $corePackages),
+            // The upgrade needs the versions as well if there are development packages.
+            $development === [] ? self::format($all, $corePackages) : self::format($all, array_keys(array_filter($all, static fn(string $constraint): bool => $constraint !== ''))),
             $development === [] ? [
                 'composer require ' . self::quote(self::format($all, $corePackages)) . ' --with-all-dependencies',
             ] : array_values(array_filter([

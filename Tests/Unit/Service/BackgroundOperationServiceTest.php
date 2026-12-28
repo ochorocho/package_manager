@@ -16,11 +16,13 @@ use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\OperationResult;
 use Ochorocho\PackageManager\Service\OperationStore;
 use Ochorocho\PackageManager\Service\PackageOperationOrchestrator;
+use Ochorocho\PackageManager\Service\UpgradeProgress;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
+use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\CMS\Core\Locking\LockFactory;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
@@ -196,7 +198,12 @@ final class BackgroundOperationServiceTest extends UnitTestCase
         return new BackgroundOperationService(
             $this->store,
             $this->lock,
-            new PackageOperationOrchestrator($composerService, self::createStub(FrontendInterface::class)),
+            new PackageOperationOrchestrator(
+                $composerService,
+                self::createStub(FrontendInterface::class),
+                self::createStub(UpgradeProgress::class),
+                new Typo3Version()
+            ),
             $composer ?? self::createStub(ComposerRunner::class),
             new EnglishLabels()
         );

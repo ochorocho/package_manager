@@ -210,7 +210,7 @@ test.describe('Package Manager maintenance', () => {
 
         const readiness = frame.locator('typo3-package-manager-upgrade-readiness');
         await expect(readiness).toContainText(/\d+ of \d+ packages that need TYPO3 allow version \d+/, { timeout: 80000 });
-        await expect(readiness.getByRole('row', { name: /^ochorocho\/package-manager / })).toContainText('Local package');
+        await expect(readiness.getByRole('row', { name: /^ochorocho\/package-manager / })).toContainText('Ready');
         await expect(readiness.getByRole('row', { name: /^typo3\/cms-core / })).toHaveCount(0);
         await expect(readiness).toContainText('MB of free disk space');
         await expect(readiness).toContainText(/upgrade wizards/i);
@@ -219,13 +219,13 @@ test.describe('Package Manager maintenance', () => {
         await expectNoScrollbar(readiness.locator('pre'));
     });
 
-    test('The upgrade can only be previewed', async ({ backend, page }) => {
+    test('The upgrade can only be previewed if it is not allowed', async ({ backend, page }) => {
         const bodies: string[] = [];
         await page.route(/package-manager\/upgrade-readiness/, (route) => route.fulfill({ json: { status: 'ok', readiness: {
             major: 15, version: 'v15.4.1', isReleased: true, php: { version: '8.5.0', constraint: '^8.5', isMet: true }, missingExtensions: [],
-            freeSpace: { megabytes: 100, isMet: false }, wizards: ['First wizard'],
+            freeSpace: { megabytes: 100, isMet: false }, wizards: [{ identifier: 'first', title: 'First wizard', description: '', question: null }],
             packages: [{ name: 'a/b', version: '1.0.0', constraint: '^14', status: 'update', newVersion: '2.0.0' }],
-            upgrade: { packages: ['typo3/cms-core:^15.4', 'a/b'], commands: ['composer require "typo3/cms-core:^15.4" a/b --with-all-dependencies'] },
+            upgrade: { packages: ['typo3/cms-core:^15.4', 'a/b'], commands: ['composer require "typo3/cms-core:^15.4" a/b --with-all-dependencies'], isAllowed: false, continue: [], restore: [] },
         } } }));
         await page.route(/package-manager\/require(\?|$)/, async (route) => {
             bodies.push(decodeURIComponent(route.request().postData() ?? ''));
@@ -243,6 +243,8 @@ test.describe('Package Manager maintenance', () => {
         const readiness = backend.contentFrame.locator('typo3-package-manager-upgrade-readiness');
         await expect(readiness).toContainText('First wizard');
         await expect(readiness.locator('.pm-sticky-table')).toBeVisible();
+        await expect(readiness).toContainText('only upgrades in the Development context');
+        await expect(readiness.locator('button[name="upgrade"]')).toHaveCount(0);
         await readiness.getByRole('button', { name: 'Preview changes' }).click();
 
         const modal = backend.modal.locator;
