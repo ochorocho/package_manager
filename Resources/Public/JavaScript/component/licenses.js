@@ -4,6 +4,8 @@ import labels from '~labels/package_manager.module';
 import { fetchLicenses } from '@ochorocho/package-manager/api/composer-api.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -17,6 +19,7 @@ export class Licenses extends LitElement {
         overview: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
+        sort: { type: Object, state: true },
     };
 
     constructor() {
@@ -24,6 +27,7 @@ export class Licenses extends LitElement {
         this.overview = null;
         this.loading = false;
         this.error = null;
+        this.sort = { key: 'name', direction: 'ascending' };
     }
 
     createRenderRoot() {
@@ -87,19 +91,27 @@ export class Licenses extends LitElement {
     }
 
     renderTable(packages) {
+        const columns = {
+            name: { value: ({ name }) => name },
+            version: { value: ({ version }) => version, type: 'version' },
+            license: { value: ({ licenses }) => (licenses.length > 0 ? this.licenseName(licenses) : '') },
+        };
+        const header = (column, label) => renderSortableHeader({
+            table: 'licenses', column, label, sort: this.sort, onSort: (sort) => { this.sort = sort; },
+        });
         return html`
             <div class="pm-bordered pm-sticky-table">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>
-                            <th>${labels.get('installed.column.package')}</th>
-                            <th>${labels.get('installed.column.version')}</th>
-                            <th>${labels.get('licenses.column.license')}</th>
+                            ${header('name', labels.get('installed.column.package'))}
+                            ${header('version', labels.get('installed.column.version'))}
+                            ${header('license', labels.get('licenses.column.license'))}
                             <th>${labels.get('licenses.column.funding')}</th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${packages.map(({ name, version, licenses, funding }) => html`
+                        ${sortRows(packages, this.sort, columns).map(({ name, version, licenses, funding }) => html`
                             <tr>
                                 <td>${name}</td>
                                 <td>${version}</td>

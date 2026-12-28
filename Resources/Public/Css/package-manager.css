@@ -75,6 +75,13 @@
     overflow-wrap: anywhere;
 }
 
+/* The space for the direction is only kept if there is enough. */
+@media (max-width: 575.98px) {
+    .pm-sticky-table th:not([aria-sort]) .pm-sort-direction {
+        display: none;
+    }
+}
+
 /* All of the commands is visible, without a scrollbar. */
 .pm-upgrade-command {
     white-space: pre-wrap;

@@ -74,9 +74,12 @@ export async function fetchSuggestions(packageName, isPublic) {
     return response.resolve();
 }
 
-export async function searchPackages(query, page = 1, extensionsOnly = false) {
+/**
+ * @param all the results of all pages, as far as Packagist returns them
+ */
+export async function searchPackages(query, page = 1, extensionsOnly = false, all = false) {
     const response = await new AjaxRequest(url('search'))
-        .withQueryArguments({ q: query, page, extensionsOnly: extensionsOnly ? '1' : '0' })
+        .withQueryArguments({ q: query, page, extensionsOnly: extensionsOnly ? '1' : '0', all: all ? '1' : '0' })
         .get();
     return response.resolve();
 }

@@ -1,13 +1,21 @@
-import { html, nothing } from 'lit';
+import { html, nothing, render } from 'lit';
 import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { renderDependents } from '@ochorocho/package-manager/util/dependents.js';
 import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
+import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { renderTerminal } from '@ochorocho/package-manager/util/terminal.js';
 
 const MAX_CHANGED_FILES = 5;
+const OPERATION_COLUMNS = {
+    // What can break something first
+    action: { value: ({ action }) => rank(['removing', 'downgrading', 'updating', 'installing', 'bumping'], action), type: 'number' },
+    package: { value: (operation) => operation.package },
+    version: { value: ({ version }) => version, type: 'version' },
+};
 
 /**
  * Usage of the command, which Composer adds to an error: "require [--dev] [--dry-run] …"
@@ -44,21 +52,37 @@ function renderList(items) {
     return html`<ul class="mb-0 ps-3">${items.map((item) => html`<li>${item}</li>`)}</ul>`;
 }
 
-function renderOperations(operations, summary) {
+function renderOperations(summary) {
     return html`
         <h2 class="h4 fw-bold mb-2">${labels.get('operation.dryRun.changes')}</h2>
         <p class="mb-2">${summary}</p>
-        <div class="pm-sticky-table mb-3">
+        <div class="pm-sticky-table mb-3 pm-operations"></div>
+    `;
+}
+
+/**
+ * The table is rendered again when it is sorted, the rest of the dialog is not.
+ */
+function mountOperations(mountPoint, operations) {
+    let sort = { key: 'action', direction: 'ascending' };
+    const header = (column) => renderSortableHeader({
+        table: 'operations',
+        column,
+        label: labels.get(`operation.dryRun.column.${column}`),
+        sort,
+        onSort: (newSort) => { sort = newSort; update(); },
+    });
+    const update = () => render(html`
             <table class="table table-sm table-striped mb-0">
                 <thead>
                     <tr>
-                        <th>${labels.get('operation.dryRun.column.action')}</th>
-                        <th>${labels.get('operation.dryRun.column.package')}</th>
-                        <th>${labels.get('operation.dryRun.column.version')}</th>
+                        ${header('action')}
+                        ${header('package')}
+                        ${header('version')}
                     </tr>
                 </thead>
                 <tbody>
-                    ${operations.map((op) => html`
+                    ${sortRows(operations, sort, OPERATION_COLUMNS, (operation) => operation.package).map((op) => html`
                         <tr>
                             <td><span class="badge ${actionBadgeClass(op.action)}">${labels.get(`operation.change.${op.action}`)}</span></td>
                             <td>${op.package}</td>
@@ -67,8 +91,8 @@ function renderOperations(operations, summary) {
                     `)}
                 </tbody>
             </table>
-        </div>
-    `;
+    `, mountPoint, { creationScope: mountPoint.ownerDocument });
+    update();
 }
 
 /**
@@ -133,7 +157,7 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
                     ${renderRemovalWarning(kind, operations)}
                     ${renderRemainingDependents(dependents)}
                     ${renderLocalChanges(dryRunData.localChanges ?? {})}
-                    ${operations.length > 0 ? renderOperations(operations, summary) : html`<p>${summary}</p>`}
+                    ${operations.length > 0 ? renderOperations(summary) : html`<p>${summary}</p>`}
                     ${kind === 'update' && isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
                 `
                 : renderCallout('danger', 'actions-exclamation-circle', labels.get('operation.dryRun.failed'), html`
@@ -189,6 +213,12 @@ export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel
             severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.error,
             buttons,
         });
+        modal.addEventListener('typo3-modal-shown', () => {
+            const mountPoint = modal.querySelector('.pm-operations');
+            if (mountPoint) {
+                mountOperations(mountPoint, dryRunData.parsed.operations);
+            }
+        }, { once: true });
         modal.addEventListener('typo3-modal-hidden', () => resolve(choice), { once: true });
     });
 }
