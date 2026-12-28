@@ -70,10 +70,10 @@ test.describe('Package Manager maintenance', () => {
     });
 
     test('Unmet requirements are named', async ({ backend, page }) => {
-        await page.route(/package-manager\/composer-info/, async (route) => {
+        await page.route(/package-manager\/composer-checks/, async (route) => {
             const response = await route.fetch();
             const data = await response.json();
-            data.info.diagnostics.unmetRequirements = [
+            data.checks.unmetRequirements = [
                 { name: 'ext-nope', version: 'n/a', isMissing: true, constraint: '*', source: 'vendor/package' },
             ];
             await route.fulfill({ response, json: data });
@@ -85,6 +85,28 @@ test.describe('Package Manager maintenance', () => {
             .toContainText('ext-nope is missing, vendor/package requires *', { timeout: 60000 });
     });
 
+    test('Composer Info is shown before Composer has finished its checks', async ({ backend, page }) => {
+        let failed = false;
+        await page.route(/package-manager\/composer-checks/, async (route) => {
+            if (failed) {
+                await route.continue();
+                return;
+            }
+            failed = true;
+            await expect(panel).toContainText('Composer is checking…');
+            await expect(panel.getByRole('button', { name: 'Restore packages' })).toBeEnabled();
+            await route.fulfill({ status: 500, contentType: 'application/json', body: '{"status":"error","message":"Broken by the test"}' });
+        });
+        const panel = backend.contentFrame.locator('typo3-package-manager-composer-info');
+        await backend.openPackageManager();
+        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+
+        await expect(panel.getByRole('alert')).toContainText('Broken by the test');
+        await panel.getByRole('button', { name: 'Try again' }).click();
+        await expect(panel.getByRole('alert')).toHaveCount(0);
+        await expect(panel).toContainText('ext-json', { timeout: 60000 });
+    });
+
     test('Composer is only downloaded after a confirmation that names the path', async ({ backend, page }) => {
         const path = '/var/www/html/vendor/bin/composer.phar';
         let isDownloaded = false;
@@ -92,7 +114,7 @@ test.describe('Package Manager maintenance', () => {
             const response = await route.fetch();
             const data = await response.json();
             if (!isDownloaded) {
-                data.info = { ...data.info, composerAvailable: false, downloadPath: path, binaryInfo: undefined, diagnostics: undefined };
+                data.info = { ...data.info, composerAvailable: false, downloadPath: path, binaryInfo: undefined };
             } else {
                 data.info.binaryInfo.isDownloaded = true;
             }
@@ -165,6 +187,18 @@ test.describe('Package Manager maintenance', () => {
         await expect(licenses.getByRole('row', { name: /b13\/container/ })).toContainText('GPL-2.0-or-later', { timeout: 80000 });
         await expect(licenses).toContainText(/MIT \(\d+\)/);
         await expect(licenses.locator('a[href^="https://"]').first()).toBeVisible();
+    });
+
+    test('The readiness for the next TYPO3 version is checked', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Check readiness' }).click({ timeout: 60000 });
+
+        const readiness = frame.locator('typo3-package-manager-upgrade-readiness');
+        await expect(readiness).toContainText(/\d+ of \d+ packages that need TYPO3 allow version \d+/, { timeout: 80000 });
+        await expect(readiness.getByRole('row', { name: /^ochorocho\/package-manager / })).toContainText('Local package');
+        await expect(readiness.getByRole('row', { name: /^typo3\/cms-core / })).toHaveCount(0);
     });
 
     test('The preview warns about changed files', async ({ backend, page }) => {

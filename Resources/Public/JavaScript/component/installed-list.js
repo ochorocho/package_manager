@@ -154,8 +154,10 @@ export class InstalledList extends BusyState(LitElement) {
             ${this.renderCard(this.packages.length === 0
                 ? html`<div class="card-body"><p class="mb-0">${labels.get('installed.empty')}</p></div>`
                 : html`
-                    ${this.renderFilter()}
-                    ${this.renderUpdateActions()}
+                    <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+                        ${this.renderFilter()}
+                        ${this.renderUpdateActions()}
+                    </div>
                     ${visible.length === 0
                         ? html`<div class="card-body"><p class="mb-0" role="status">${labels.get('installed.filter.empty')}</p></div>`
                         : this.renderTable(visible)}
@@ -166,18 +168,16 @@ export class InstalledList extends BusyState(LitElement) {
     renderFilter() {
         const updateCount = this.packages.filter((pkg) => this.outdated[pkg.name] !== undefined).length;
         return html`
-            <div class="card-body d-flex flex-wrap gap-3 align-items-center">
-                <input type="search" class="form-control pm-filter"
-                    aria-label="${labels.get('installed.filter.label')}"
-                    placeholder="${labels.get('installed.filter.label')}"
-                    .value=${this.filter}
-                    @input=${(e) => { this.filter = e.target.value; }}>
-                <div class="form-check mb-0">
-                    <input type="checkbox" class="form-check-input" id="pm-updates-only"
-                        .checked=${this.updatesOnly}
-                        @change=${(e) => { this.updatesOnly = e.target.checked; }}>
-                    <label class="form-check-label" for="pm-updates-only">${labels.get('installed.filter.updates', [updateCount])}</label>
-                </div>
+            <input type="search" class="form-control pm-filter"
+                aria-label="${labels.get('installed.filter.label')}"
+                placeholder="${labels.get('installed.filter.label')}"
+                .value=${this.filter}
+                @input=${(e) => { this.filter = e.target.value; }}>
+            <div class="form-check mb-0">
+                <input type="checkbox" class="form-check-input" id="pm-updates-only"
+                    .checked=${this.updatesOnly}
+                    @change=${(e) => { this.updatesOnly = e.target.checked; }}>
+                <label class="form-check-label" for="pm-updates-only">${labels.get('installed.filter.updates', [updateCount])}</label>
             </div>
         `;
     }
@@ -187,6 +187,7 @@ export class InstalledList extends BusyState(LitElement) {
      */
     renderUpdateActions() {
         const selected = [...this.selected].filter((name) => this.outdated[name]?.installable);
+        const activeOptions = [this.patchOnly, this.minimalChanges].filter(Boolean).length;
         const option = (id, property, label) => html`
             <div class="form-check mb-0">
                 <input type="checkbox" class="form-check-input" id="${id}" .checked=${this[property]}
@@ -195,16 +196,20 @@ export class InstalledList extends BusyState(LitElement) {
             </div>
         `;
         return html`
-            <div class="card-body d-flex flex-wrap gap-3 align-items-center">
-                <div class="btn-group">
-                    <button type="button" class="btn btn-default" name="update-selected"
-                        ?disabled=${this.busy || selected.length === 0}
+            <div class="btn-group ms-auto">
+                ${selected.length > 0 ? html`
+                    <button type="button" class="btn btn-primary" name="update-selected" ?disabled=${this.busy}
                         @click=${() => this.handleUpdate(selected)}>${labels.get('update.selected', [selected.length])}</button>
-                    <button type="button" class="btn btn-default" name="update-all" ?disabled=${this.busy}
-                        @click=${() => this.handleUpdate([])}>${labels.get('update.all')}</button>
+                ` : nothing}
+                <button type="button" class="btn btn-default" name="update-all" ?disabled=${this.busy}
+                    @click=${() => this.handleUpdate([])}>${labels.get('update.all')}</button>
+                <button type="button" class="btn btn-default dropdown-toggle" popovertarget="pm-update-options">
+                    ${activeOptions > 0 ? labels.get('update.options.active', [activeOptions]) : labels.get('update.options')}
+                </button>
+                <div class="dropdown-menu pm-update-options" id="pm-update-options" popover>
+                    ${option('pm-patch-only', 'patchOnly', labels.get('update.patchOnly'))}
+                    ${option('pm-minimal-changes', 'minimalChanges', labels.get('update.minimalChanges'))}
                 </div>
-                ${option('pm-patch-only', 'patchOnly', labels.get('update.patchOnly'))}
-                ${option('pm-minimal-changes', 'minimalChanges', labels.get('update.minimalChanges'))}
             </div>
         `;
     }

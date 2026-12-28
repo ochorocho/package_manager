@@ -10,6 +10,11 @@ export async function fetchComposerInfo() {
     return response.resolve();
 }
 
+export async function fetchComposerChecks() {
+    const response = await new AjaxRequest(url('composer_checks')).get();
+    return response.resolve();
+}
+
 export async function downloadComposer() {
     const response = await new AjaxRequest(url('download_composer')).post({ confirmed: '1' });
     return response.resolve();
@@ -22,6 +27,11 @@ export async function fetchDiagnosis() {
 
 export async function fetchLicenses() {
     const response = await new AjaxRequest(url('licenses')).get();
+    return response.resolve();
+}
+
+export async function fetchUpgradeReadiness() {
+    const response = await new AjaxRequest(url('upgrade_readiness')).get();
     return response.resolve();
 }
 

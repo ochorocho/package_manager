@@ -30,6 +30,18 @@ class ComposerRunner
     }
 
     /**
+     * Run several commands at once. Only for commands that change nothing.
+     *
+     * @template TKey of array-key
+     * @param array<TKey, list<string>> $argumentLists
+     * @return array<TKey, CliResult>
+     */
+    public function runAll(array $argumentLists): array
+    {
+        return $this->cliRunner->runAll($this->binaryProvider->getPath(), $argumentLists, self::INFO_TIMEOUT, $this->getEnvironment());
+    }
+
+    /**
      * Run a Composer command that returns JSON
      *
      * @param list<string> $arguments

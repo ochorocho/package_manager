@@ -1,0 +1,133 @@
+import { html, LitElement, nothing } from 'lit';
+import '@typo3/backend/element/spinner-element.js';
+import labels from '~labels/package_manager.module';
+import { fetchUpgradeReadiness } from '@ochorocho/package-manager/api/composer-api.js';
+import { renderCard } from '@ochorocho/package-manager/util/card.js';
+import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { renderError } from '@ochorocho/package-manager/util/view-states.js';
+
+const UPGRADE_GUIDE = 'https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/Administration/Upgrade/Major/Index.html';
+const BADGE_CLASSES = { ready: 'badge-success', update: 'badge-info', local: 'badge-warning', blocked: 'badge-danger', unknown: 'badge-warning' };
+
+/**
+ * `<typo3-package-manager-upgrade-readiness>`
+ *
+ * Lists on demand what prevents the next major version of TYPO3.
+ */
+export class UpgradeReadiness extends LitElement {
+    static properties = {
+        readiness: { type: Object, state: true },
+        loading: { type: Boolean, state: true },
+        error: { type: String, state: true },
+    };
+
+    constructor() {
+        super();
+        this.readiness = null;
+        this.loading = false;
+        this.error = null;
+    }
+
+    createRenderRoot() {
+        return this;
+    }
+
+    async load() {
+        this.loading = true;
+        this.error = null;
+        try {
+            this.readiness = (await fetchUpgradeReadiness()).readiness;
+        } catch (error) {
+            console.error(error);
+            this.readiness = null;
+            this.error = await resolveErrorMessage(error);
+        } finally {
+            this.loading = false;
+        }
+    }
+
+    render() {
+        const hasResult = this.readiness !== null && this.readiness.version !== null && !this.loading;
+        return renderCard({
+            icon: 'actions-arrow-up',
+            title: labels.get('upgrade.title'),
+            subtitle: labels.get('upgrade.description'),
+            actions: html`
+                <button type="button" class="btn btn-default btn-sm" name="upgrade-readiness"
+                    ?disabled=${this.loading} @click=${() => this.load()}>${labels.get('upgrade.button')}</button>
+            `,
+            body: html`
+                <div role="status">${this.renderStatus()}</div>
+                ${hasResult && this.readiness.packages.length > 0 ? this.renderTable(this.readiness.packages) : nothing}
+                ${hasResult ? html`
+                    <p class="mt-3 mb-0"><a href="${UPGRADE_GUIDE}" target="_blank" rel="noopener noreferrer">${labels.get('upgrade.guide')}</a></p>
+                ` : nothing}
+            `,
+        });
+    }
+
+    renderStatus() {
+        if (this.error !== null) {
+            return renderError({ message: labels.get('upgrade.error'), detail: this.error, retry: () => this.load() });
+        }
+        if (this.loading) {
+            return html`<typo3-backend-spinner size="small"></typo3-backend-spinner> ${labels.get('upgrade.loading')}`;
+        }
+        if (this.readiness === null) {
+            return nothing;
+        }
+        const { major, version, isReleased, php, missingExtensions, packages } = this.readiness;
+        if (version === null) {
+            return html`<p class="mb-0">${labels.get('upgrade.none', [major])}</p>`;
+        }
+        const ready = packages.filter(({ status }) => status === 'ready').length;
+        return html`
+            <p>${labels.get(isReleased ? 'upgrade.released' : 'upgrade.unreleased', [major, version])}</p>
+            <ul class="list-unstyled">
+                <li>${this.renderResult(php.isMet)}
+                    ${labels.get(php.isMet ? 'upgrade.php.met' : 'upgrade.php.failed', [php.version, php.constraint])}</li>
+                ${missingExtensions.length > 0 ? html`
+                    <li>${this.renderResult(false)} ${labels.get('upgrade.extensions', [missingExtensions.join(', ')])}</li>
+                ` : nothing}
+                <li>${this.renderResult(ready === packages.length)}
+                    ${labels.get('upgrade.packages', [ready, packages.length, major])}</li>
+            </ul>
+        `;
+    }
+
+    renderResult(isMet) {
+        return html`<span class="badge ${isMet ? 'badge-success' : 'badge-warning'}">${labels.get(isMet ? 'upgrade.met' : 'upgrade.open')}</span>`;
+    }
+
+    renderTable(packages) {
+        return html`
+            <div class="table-fit mb-0">
+                <table class="table table-sm table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>${labels.get('installed.column.package')}</th>
+                            <th>${labels.get('installed.column.version')}</th>
+                            <th>${labels.get('upgrade.column.constraint')}</th>
+                            <th>${labels.get('upgrade.column.result')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${packages.map(({ name, version, constraint, status, newVersion }) => html`
+                            <tr>
+                                <td>${name}</td>
+                                <td>${version}</td>
+                                <td><code class="pm-code-small">${constraint}</code></td>
+                                <td>
+                                    <span class="badge ${BADGE_CLASSES[status]}">${labels.get(`upgrade.status.${status}`)}</span>
+                                    ${status === 'ready' ? nothing : html`<div><small>${labels.get(`upgrade.status.${status}.hint`, [newVersion])}</small></div>`}
+                                </td>
+                            </tr>
+                        `)}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    }
+}
+
+customElements.define('typo3-package-manager-upgrade-readiness', UpgradeReadiness);
