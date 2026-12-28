@@ -2,8 +2,8 @@ import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
  * Exercises the Repositories tab: add a composer repository, confirm it
- * appears in the list, then remove it. No network calls are issued — the
- * repository operations only mutate `composer.json` on the server.
+ * appears in the list, then remove it. The URL has no repository, so it is
+ * only added on request.
  */
 test.describe('Package Manager repositories', () => {
     const repoName = `e2e-repo-${Date.now()}`;
@@ -26,8 +26,19 @@ test.describe('Package Manager repositories', () => {
 
         await modal.locator('#repo-name').fill(repoName);
         await modal.locator('#repo-type').selectOption('composer');
-        await modal.locator('#repo-url').fill(repoUrl);
+        const url = modal.locator('#repo-url');
+        await url.fill(repoUrl);
         await backend.modal.click({ name: /Add Repository/i });
+        await expect(modal.locator('#repo-url-error')).toBeVisible({ timeout: 30000 });
+        const force = modal.getByRole('button', { name: 'Add anyway' });
+        await expect(force).toBeVisible();
+
+        // The answer belongs to the checked URL.
+        await url.fill(`${repoUrl}/other`);
+        await expect(force).toBeHidden();
+        await url.fill(repoUrl);
+        await backend.modal.click({ name: /Add Repository/i });
+        await force.click({ timeout: 30000 });
         await expect(modal).toBeHidden({ timeout: 15000 });
 
         // Repository should appear in the list

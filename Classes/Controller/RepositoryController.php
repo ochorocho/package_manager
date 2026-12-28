@@ -11,6 +11,7 @@ use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
+use Ochorocho\PackageManager\Service\RemoteRepositoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryDirectoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Http\Message\ResponseInterface;
@@ -27,6 +28,7 @@ class RepositoryController
     public function __construct(
         private readonly RepositoryService $repositoryService,
         private readonly RepositoryDirectoryCheck $directoryCheck,
+        private readonly RemoteRepositoryCheck $remoteCheck,
         private readonly OperationLock $operationLock,
         private readonly JsonResponder $json,
         private readonly Labels $labels,
@@ -58,17 +60,22 @@ class RepositoryController
             return $this->json->error($this->labels->get('error.repositoryIncomplete'));
         }
         if (!RepositoryRules::isValidName($name)) {
-            return $this->json->error($this->labels->get('modal.addRepo.validation.namePattern'), field: 'name');
+            return $this->json->error($this->labels->get('modal.addRepo.validation.namePattern'), data: ['field' => 'name']);
         }
         if (!in_array($type, RepositoryRules::TYPES, true)) {
             return $this->json->error($this->labels->get('error.repositoryType', implode(', ', RepositoryRules::TYPES)));
         }
         if (!RepositoryRules::isValidUrl($type, $url)) {
-            return $this->json->error($this->labels->get('error.repositoryUrl.' . $type), field: 'url');
+            return $this->json->error($this->labels->get('error.repositoryUrl.' . $type), data: ['field' => 'url']);
         }
         $problem = $this->directoryCheck->findProblem($type, $url);
         if ($problem !== null) {
-            return $this->json->error($problem, field: 'url');
+            return $this->json->error($problem, data: ['field' => 'url']);
+        }
+        // Private repositories look like missing ones without credentials, so this is no reason to refuse it.
+        $problem = $input->getBool('force') ? null : $this->remoteCheck->findProblem($type, $url);
+        if ($problem !== null) {
+            return $this->json->error($this->labels->get('error.repositoryProblem.' . $problem->value), 422, ['field' => 'url', 'canForce' => true]);
         }
         $notice = $this->directoryCheck->isEmpty($type, $url) ? $this->labels->get('modal.addRepo.noPackage.' . $type, $url) : '';
 

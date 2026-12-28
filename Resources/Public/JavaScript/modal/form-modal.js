@@ -2,6 +2,7 @@ import { html, render, nothing } from 'lit';
 import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
+import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { resolveErrorData } from '@ochorocho/package-manager/util/ajax-error.js';
 
@@ -37,7 +38,9 @@ export function renderField({ id, label, type = 'text', value, hint = '', error 
  * @param options.submit      { text, btnClass, name } of the submit button
  * @param options.template    (errors, update) => template of the form fields
  * @param options.validate    () => object of field id => error message
- * @param options.send        () => promise of the server's response
+ * @param options.send        ({ force }) => promise of the server's response
+ * @param options.progress    shown while the request is running
+ * @param options.forceLabel  button to send it again with "force", if the server allows that
  * @param options.success     message after the request succeeded
  * @param options.fieldIds    field name of the server => id, to show its error at the field
  * @param options.failure     message if the server gives no reason
@@ -52,6 +55,8 @@ export function openFormModal({
     success,
     failure,
     fieldIds = {},
+    progress = '',
+    forceLabel = '',
     onSuccess,
     severity = SeverityEnum.info,
     size = Modal.sizes.medium,
@@ -60,19 +65,24 @@ export function openFormModal({
     let errors = {};
     let failureMessage = '';
     let sending = false;
+    let canForce = false;
 
     const update = () => {
         if (!mountPoint) {
             return;
         }
         render(html`
-            <form @submit=${handleSubmit} novalidate>
+            <form @submit=${handleSubmit} @input=${resetForce} @change=${resetForce} novalidate>
                 ${failureMessage ? html`
                     <div class="callout callout-danger" role="alert">
                         <div class="callout-content"><div class="callout-body">${failureMessage}</div></div>
                     </div>
                 ` : nothing}
                 ${template(errors, update)}
+                ${canForce ? html`
+                    <button type="button" class="btn btn-warning" name="force" @click=${() => handleSubmit(null, true)}>${forceLabel}</button>
+                ` : nothing}
+                <div role="status">${sending && progress ? html`<typo3-backend-spinner size="small"></typo3-backend-spinner> ${progress}` : nothing}</div>
                 <button type="submit" hidden></button>
             </form>
         `, mountPoint);
@@ -89,12 +99,21 @@ export function openFormModal({
         }
     };
 
-    const handleSubmit = async (event) => {
+    // The answer belongs to the values that were sent.
+    const resetForce = () => {
+        if (canForce) {
+            canForce = false;
+            update();
+        }
+    };
+
+    const handleSubmit = async (event, force = false) => {
         event?.preventDefault();
         if (sending) {
             return;
         }
         failureMessage = '';
+        canForce = false;
         errors = validate();
         if (Object.keys(errors).length > 0) {
             update();
@@ -105,7 +124,7 @@ export function openFormModal({
         sending = true;
         update();
         try {
-            const data = await send();
+            const data = await send({ force });
             if (data.status === 'ok') {
                 modal.hideModal();
                 Notification.success(labels.get('notification.success'), success());
@@ -118,12 +137,13 @@ export function openFormModal({
             failureMessage = data.errorOutput || data.message || failure;
         } catch (error) {
             console.error(error);
-            const { message, field } = await resolveErrorData(error);
+            const { message, field, canForce: isForceAllowed = false } = await resolveErrorData(error);
             if (message && fieldIds[field]) {
                 errors = { [fieldIds[field]]: message };
             } else {
                 failureMessage = message || failure;
             }
+            canForce = isForceAllowed;
         }
         sending = false;
         update();

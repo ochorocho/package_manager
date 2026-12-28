@@ -76,8 +76,13 @@ enum AuthType: string
      */
     public function createHttpHeaders(#[\SensitiveParameter] mixed $entry): array
     {
-        if ($this === self::HttpBasic && is_array($entry)) {
-            return ['Authorization' => 'Basic ' . base64_encode(($entry['username'] ?? '') . ':' . ($entry['password'] ?? ''))];
+        if (is_array($entry)) {
+            return match ($this) {
+                self::HttpBasic => self::createBasicHeader((string)($entry['username'] ?? ''), (string)($entry['password'] ?? '')),
+                self::ForgejoToken => ['Authorization' => 'token ' . ($entry['token'] ?? '')],
+                self::CustomHeaders => self::parseHeaderLines($entry),
+                default => [],
+            };
         }
         if (!is_string($entry)) {
             return [];
@@ -89,6 +94,47 @@ enum AuthType: string
             self::GitlabToken => ['PRIVATE-TOKEN' => $entry],
             default => [],
         };
+    }
+
+    /**
+     * HTTP headers of a request to a Git server. It expects tokens as a password.
+     *
+     * @param mixed $entry Value from auth.json
+     * @return array<string, string>
+     */
+    public function createGitHeaders(#[\SensitiveParameter] mixed $entry): array
+    {
+        return match (true) {
+            $this === self::GithubOauth && is_string($entry) => self::createBasicHeader('x-access-token', $entry),
+            $this === self::GitlabOauth && is_string($entry) => self::createBasicHeader('oauth2', $entry),
+            $this === self::GitlabToken && is_string($entry) => self::createBasicHeader('private-token', $entry),
+            $this === self::ForgejoToken && is_array($entry) => self::createBasicHeader((string)($entry['username'] ?? ''), (string)($entry['token'] ?? '')),
+            default => $this->createHttpHeaders($entry),
+        };
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private static function createBasicHeader(string $username, #[\SensitiveParameter] string $password): array
+    {
+        return ['Authorization' => 'Basic ' . base64_encode($username . ':' . $password)];
+    }
+
+    /**
+     * @param array<mixed> $lines "Name: value"
+     * @return array<string, string>
+     */
+    private static function parseHeaderLines(#[\SensitiveParameter] array $lines): array
+    {
+        $headers = [];
+        foreach ($lines as $line) {
+            if (is_string($line) && preg_match('/^([\w-]+):\s*([^\r\n]*)$/D', $line, $matches) === 1) {
+                $headers[$matches[1]] = $matches[2];
+            }
+        }
+
+        return $headers;
     }
 
     /**

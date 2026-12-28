@@ -69,7 +69,9 @@ export function openAddRepositoryModal(onSuccess) {
             }
             return errors;
         },
-        send: () => addRepository({ name: state.name.trim(), type: state.type, url: state.url.trim() }),
+        send: ({ force }) => addRepository({ name: state.name.trim(), type: state.type, url: state.url.trim(), force }),
+        progress: labels.get('modal.addRepo.checking'),
+        forceLabel: labels.get('modal.addRepo.force'),
         success: () => labels.get('modal.addRepo.success', [state.name.trim()]),
         failure: labels.get('modal.addRepo.error'),
         fieldIds: { name: 'repo-name', url: 'repo-url' },

@@ -49,7 +49,7 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
 
     protected function loadPackages(): array
     {
-        $data = $this->fetchJson($this->resolvePackagesJsonUrl());
+        $data = $this->fetchJson(RepositoryClient::getPackagesJsonUrl($this->url));
 
         // Inline packages (Satis)
         $packages = $data['packages'] ?? [];
@@ -268,28 +268,11 @@ class ComposerRepoSearchProvider extends CachedSearchProvider
     }
 
     /**
-     * Resolve the packages.json URL from the configured repository URL
-     *
-     * The URL in composer.json may point directly to packages.json
-     * or may be a base URL that needs packages.json appended.
-     */
-    private function resolvePackagesJsonUrl(): string
-    {
-        $url = rtrim($this->url, '/');
-
-        if (str_ends_with($url, '/packages.json') || str_ends_with($url, '.json')) {
-            return $url;
-        }
-
-        return $url . '/packages.json';
-    }
-
-    /**
      * Repositories use absolute URLs, absolute paths ("/api/v4/...") or paths
      * relative to packages.json ("p/%hash%.json", GitLab)
      */
     private function resolveUrl(string $reference): string
     {
-        return (string)UriResolver::resolve(new Uri($this->resolvePackagesJsonUrl()), new Uri($reference));
+        return (string)UriResolver::resolve(new Uri(RepositoryClient::getPackagesJsonUrl($this->url)), new Uri($reference));
     }
 }
