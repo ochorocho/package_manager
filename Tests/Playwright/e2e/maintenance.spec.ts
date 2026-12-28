@@ -218,6 +218,37 @@ test.describe('Package Manager maintenance', () => {
         expect(bodies[1]).toContain('mocked-preview');
     });
 
+    test('The search only offers updates that can be installed', async ({ backend, page }) => {
+        const result = (name: string) => ({ name, description: '', type: '', isInstalled: true, installedVersion: '1.0.0', isProtected: false, source: 'local' });
+        await page.route(/package-manager\/search/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok', packages: [], localResults: ['vendor/update', 'vendor/blocked', 'vendor/current'].map(result),
+                sources: [], failures: [], total: 0, page: 1, perPage: 15, totalPages: 0,
+            }),
+        }));
+        await page.route(/package-manager\/outdated/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                outdated: {
+                    'vendor/update': { current: '1.0.0', latest: '2.0.0', latestStatus: 'update-possible', installable: '1.2.0' },
+                    'vendor/blocked': { current: '1.0.0', latest: '2.0.0', latestStatus: 'update-possible', installable: null },
+                },
+            }),
+        }));
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await frame.getByRole('searchbox', { name: 'Search packages' }).fill('vendor');
+
+        const panel = frame.locator('typo3-package-manager-search-panel');
+        const update = panel.getByRole('button', { name: 'Update to 1.2.0: vendor/update' });
+        await expect(update).toHaveText('Update to 1.2.0', { timeout: 30000 });
+        await expect(panel.locator('tbody tr')).toHaveCount(3);
+        await expect(panel.locator('tbody button')).toHaveCount(1);
+    });
+
     test('A failed search is shown together with the other results', async ({ backend, page }) => {
         let localResults = [{ name: 'vendor/news', description: 'News', source: 'works', isInstalled: false, isProtected: false }];
         await page.route(/package-manager\/search/, (route) => route.fulfill({

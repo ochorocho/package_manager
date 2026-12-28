@@ -53,6 +53,8 @@
             <trans-unit id="search.column.package"><source>Package</source></trans-unit>
             <trans-unit id="search.column.description"><source>Description</source></trans-unit>
             <trans-unit id="search.column.source"><source>Source</source></trans-unit>
+            <trans-unit id="search.action.update"><source>Update to %s</source></trans-unit>
+            <trans-unit id="search.action.update.of"><source>Update to %s: %s</source></trans-unit>
             <trans-unit id="search.action.install"><source>Install</source></trans-unit>
             <trans-unit id="search.pagination.previous"><source>Previous</source></trans-unit>
             <trans-unit id="search.pagination.next"><source>Next</source></trans-unit>
