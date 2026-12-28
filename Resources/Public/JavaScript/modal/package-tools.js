@@ -32,7 +32,7 @@ export function mountPackageTools({ modal, mountPoint, packageName, versions }) 
         <button type="button" class="btn btn-default" name="reinstall" aria-describedby="pm-repair-hint"
             @click=${() => runAfterClose('reinstall', packageName)}>${labels.get('repair.button')}</button>
         <div class="form-text" id="pm-repair-hint">${labels.get('repair.hint')}</div>
-    `, mountPoint);
+    `, mountPoint, { creationScope: mountPoint.ownerDocument });
 
     const runAfterClose = (kind, name) => {
         modal.addEventListener('typo3-modal-hidden', () => runOperation(kind, [name]), { once: true });
