@@ -6,6 +6,7 @@ use Ochorocho\PackageManager\Controller\ComposerController;
 use Ochorocho\PackageManager\Controller\OperationController;
 use Ochorocho\PackageManager\Controller\PackageController;
 use Ochorocho\PackageManager\Controller\RepositoryController;
+use Ochorocho\PackageManager\Controller\UpgradeController;
 
 return [
     'package_manager_installed' => [
@@ -90,6 +91,30 @@ return [
         'path' => '/package-manager/upgrade-readiness',
         'target' => PackageController::class . '::getUpgradeReadiness',
         'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_upgrade' => [
+        'path' => '/package-manager/upgrade',
+        'target' => UpgradeController::class . '::upgrade',
+        'methods' => ['POST'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_upgrade_step' => [
+        'path' => '/package-manager/upgrade-step',
+        'target' => UpgradeController::class . '::runStep',
+        'methods' => ['POST'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_upgrade_state' => [
+        'path' => '/package-manager/upgrade-state',
+        'target' => UpgradeController::class . '::getState',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
+    'package_manager_upgrade_finish' => [
+        'path' => '/package-manager/upgrade-finish',
+        'target' => UpgradeController::class . '::finish',
+        'methods' => ['POST'],
         'inheritAccessFromModule' => 'package_manager',
     ],
     'package_manager_composer_info' => [

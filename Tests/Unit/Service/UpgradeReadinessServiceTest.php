@@ -6,6 +6,8 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageInformationService;
+use Ochorocho\PackageManager\Service\UpgradePermission;
+use Ochorocho\PackageManager\Service\UpgradeProgress;
 use Ochorocho\PackageManager\Service\UpgradeReadinessService;
 use Ochorocho\PackageManager\Service\UpgradeWizardList;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -15,6 +17,8 @@ use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class UpgradeReadinessServiceTest extends UnitTestCase
 {
+    private const WIZARD = ['identifier' => 'wizard', 'title' => 'A wizard', 'description' => '', 'question' => null];
+
     /**
      * @return iterable<string, array{list<string>, string|null, bool}>
      */
@@ -98,11 +102,11 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
         $result = $this->createSubject(package: $package)->check();
 
         self::assertSame(['typo3/cms-core:^15.0', 'a/b'], $result['upgrade']['packages']);
-        self::assertSame(['A wizard'], $result['wizards']);
+        self::assertSame([self::WIZARD], $result['wizards']);
 
         $result = $this->createSubject(['v14.3.14'], package: $package)->check();
 
-        self::assertSame(['packages' => [], 'commands' => []], $result['upgrade']);
+        self::assertSame([[], []], [$result['upgrade']['packages'], $result['upgrade']['commands']]);
         self::assertSame([], $result['wizards']);
     }
 
@@ -131,10 +135,10 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
         ));
         $packageInformation->method('getRequirements')->willReturn(['require' => ['typo3/cms-core', 'a/b'], 'require-dev' => []]);
         $upgradeWizards = self::createStub(UpgradeWizardList::class);
-        $upgradeWizards->method('getOpenWizards')->willReturn(['A wizard']);
+        $upgradeWizards->method('getOpenWizards')->willReturn([self::WIZARD]);
         $typo3Version = self::createStub(Typo3Version::class);
         $typo3Version->method('getMajorVersion')->willReturn(14);
 
-        return new UpgradeReadinessService($packageInformation, $packageDetails, $upgradeWizards, $typo3Version);
+        return new UpgradeReadinessService($packageInformation, $packageDetails, $upgradeWizards, $typo3Version, self::createStub(UpgradePermission::class), self::createStub(UpgradeProgress::class));
     }
 }

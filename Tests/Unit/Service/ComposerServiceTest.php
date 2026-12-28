@@ -132,6 +132,47 @@ final class ComposerServiceTest extends UnitTestCase
         self::assertSame('composer ' . $expected . ' --no-interaction --dry-run', $result->command);
     }
 
+    /**
+     * @return iterable<string, array{list<string>, bool, string}>
+     */
+    public static function upgrades(): iterable
+    {
+        $packages = ['typo3/cms-core:^15.0', 'a/b', 'dev/tool:^2'];
+        yield 'one section' => [['typo3/cms-core:^15.0', 'a/b'], false, 'composer require typo3/cms-core:^15.0 a/b --with-all-dependencies --no-interaction'];
+        yield 'both sections' => [
+            $packages,
+            false,
+            'composer require --no-update typo3/cms-core:^15.0 --no-interaction'
+                . ' && composer require --dev --no-update dev/tool:^2 --no-interaction'
+                . ' && composer update typo3/cms-core a/b dev/tool --with-all-dependencies --no-interaction',
+        ];
+        // "--no-update" would write composer.json even in a dry run.
+        yield 'preview' => [$packages, true, 'composer require typo3/cms-core:^15.0 a/b dev/tool:^2 --with-all-dependencies --no-interaction --dry-run'];
+    }
+
+    /**
+     * @param list<string> $packages
+     */
+    #[Test]
+    #[DataProvider('upgrades')]
+    public function upgradeKeepsPackagesInTheirSection(array $packages, bool $dryRun, string $expected): void
+    {
+        $this->createProject(['composer.json' => '{"require":{"typo3/cms-core":"^14","a/b":"^1"},"require-dev":{"dev/tool":"^1"}}']);
+
+        self::assertSame($expected, $this->createSubject(new CliResult(true, '', '', 0))->upgradePackages($packages, $dryRun)->command);
+    }
+
+    #[Test]
+    public function upgradeStopsAtTheFirstCommandThatFails(): void
+    {
+        $this->createProject(['composer.json' => '{"require":{"a/b":"^1"},"require-dev":{"dev/tool":"^1"}}']);
+
+        $result = $this->createSubject(new CliResult(false, '', 'Broken', 2))->upgradePackages(['a/b:^2', 'dev/tool:^2'], false);
+
+        self::assertSame([false, 2, 'Broken'], [$result->success, $result->exitCode, $result->errorOutput]);
+        self::assertSame('composer require --no-update a/b:^2 --no-interaction', $result->command);
+    }
+
     #[Test]
     public function projectWithoutDevelopmentPackagesStaysWithoutThem(): void
     {

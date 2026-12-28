@@ -3,3 +3,6 @@ protectedPackages =
 
 # cat=basic; type=string; label=PHP CLI binary (absolute path used to run Composer and the TYPO3 CLI, leave empty to detect it)
 phpBinary =
+
+# cat=basic; type=boolean; label=Allow major upgrades of TYPO3 outside of the Development context (not recommended for production systems)
+allowUpgrade = 0

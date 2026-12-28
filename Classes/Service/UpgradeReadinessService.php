@@ -8,12 +8,14 @@ use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use Ochorocho\PackageManager\Exception\ComposerNotFoundException;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Information\Typo3Version;
 
 /**
  * Checks what prevents the next major version of TYPO3. Changes nothing.
  *
+ * @phpstan-import-type Wizard from UpgradeWizardList
  * @phpstan-type Package array{name: string, version: string, status: 'ready'|'update'|'local'|'blocked'|'unknown', constraint: string, newVersion: string}
  */
 class UpgradeReadinessService
@@ -27,6 +29,8 @@ class UpgradeReadinessService
         private readonly PackageDetailsService $packageDetails,
         private readonly UpgradeWizardList $upgradeWizards,
         private readonly Typo3Version $typo3Version,
+        private readonly UpgradePermission $upgradePermission,
+        private readonly UpgradeProgress $upgradeProgress,
     ) {}
 
     /**
@@ -37,12 +41,13 @@ class UpgradeReadinessService
      *     php: array{version: string, constraint: string, isMet: bool},
      *     missingExtensions: list<string>,
      *     freeSpace: array{megabytes: int, isMet: bool}|null,
-     *     wizards: list<string>,
+     *     wizards: list<Wizard>,
      *     packages: list<Package>,
-     *     upgrade: array{packages: list<string>, commands: list<string>}
+     *     upgrade: array{packages: list<string>, commands: list<string>, isAllowed: bool, continue: list<string>, restore: list<string>}
      * } "version" is null if there is no next major version, not even in development.
      *   "freeSpace" is null if it is not known.
      * @throws ComposerCommandFailedException
+     * @throws ComposerNotFoundException
      */
     public function check(): array
     {
@@ -67,7 +72,12 @@ class UpgradeReadinessService
             'freeSpace' => $this->getFreeSpace(),
             'wizards' => $version === null ? [] : $this->upgradeWizards->getOpenWizards(),
             'packages' => $packages,
-            'upgrade' => ['packages' => $command->packages ?? [], 'commands' => $command->commands ?? []],
+            'upgrade' => [
+                'packages' => $command->packages ?? [],
+                'commands' => $command->commands ?? [],
+                'isAllowed' => $this->upgradePermission->isGranted(),
+                ...$this->upgradeProgress->getCommands(),
+            ],
         ];
     }
 

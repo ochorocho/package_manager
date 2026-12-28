@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Service;
 
 use Ochorocho\PackageManager\Cli\AnsiText;
+use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\OperationOptions;
+use Symfony\Component\Console\Event\ConsoleTerminateEvent;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
+use TYPO3\CMS\Core\Information\Typo3Version;
 
 /**
  * Coordinates the full lifecycle of a composer package mutation:
@@ -29,22 +32,42 @@ use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 final readonly class PackageOperationOrchestrator
 {
     private const EXTENSION_SETUP_KINDS = ['require', 'update', 'install'];
-    private const KINDS_WITHOUT_EFFECT_ON_TYPO3 = ['clear-cache', 'bump', 'self-update'];
+    private const KINDS_WITHOUT_EFFECT_ON_TYPO3 = ['clear-cache', 'bump', 'self-update', 'upgrade-wizard', 'reference-index', 'language-packs'];
+    /**
+     * Needed after Composer has replaced the files, when only those of the new version can be loaded
+     */
+    private const CLASSES_AFTER_UPGRADE = [
+        AnsiText::class,
+        CliResult::class,
+        ComposerResult::class,
+        ConsoleTerminateEvent::class,
+        OperationResult::class,
+        PackageInformationService::class,
+    ];
 
     public function __construct(
         private ComposerService $composerService,
         #[Autowire(service: 'cache.package_manager')]
         private FrontendInterface $cache,
+        private UpgradeProgress $upgradeProgress,
+        private Typo3Version $typo3Version,
     ) {}
 
     /**
-     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump'|'self-update' $kind
+     * @param 'require'|'update'|'remove'|'install'|'reinstall'|'dump-autoload'|'clear-cache'|'bump'|'self-update'|'upgrade'|'upgrade-continue'|'upgrade-wizard'|'reference-index'|'language-packs' $kind
      * @param list<string> $packages Empty to update all packages
      */
     public function execute(string $kind, array $packages, bool $dryRun, OperationOptions $options = new OperationOptions()): OperationResult
     {
         // Only php-cgi has a limit here, see BackgroundOperationService.
         set_time_limit(0);
+
+        if ($kind === 'upgrade' && !$dryRun) {
+            return $this->upgrade($packages);
+        }
+        if ($kind === 'upgrade-continue') {
+            return $this->setUpNewVersion(new ComposerResult(true, '', '', 0, false), []);
+        }
 
         $composerResult = match ($kind) {
             'require' => $this->composerService->requirePackages($packages, $dryRun, $options),
@@ -56,6 +79,10 @@ final readonly class PackageOperationOrchestrator
             'clear-cache' => $this->composerService->clearComposerCache(),
             'bump' => $this->composerService->bumpRequirements($dryRun),
             'self-update' => $this->composerService->updateComposer(),
+            'upgrade' => $this->composerService->upgradePackages($packages, true),
+            'upgrade-wizard' => $this->composerService->runUpgradeWizard($packages[0] ?? '', $options->denyWizard),
+            'reference-index' => $this->composerService->updateReferenceIndex(),
+            'language-packs' => $this->composerService->updateLanguagePacks(),
         };
 
         $output = $composerResult->output;
@@ -84,6 +111,57 @@ final readonly class PackageOperationOrchestrator
             cacheFlush: $cacheFlush,
             combinedOutput: $output,
             localChanges: $dryRun && $this->replacesFiles($composerResult) ? $this->composerService->getLocalChanges() : null,
+        );
+    }
+
+    /**
+     * Upgrade to another major version of TYPO3
+     *
+     * This process still runs the old version after Composer is done. The
+     * following steps need the new one, so each has a process of its own.
+     *
+     * @param list<string> $packages
+     */
+    private function upgrade(array $packages): OperationResult
+    {
+        array_map(class_exists(...), self::CLASSES_AFTER_UPGRADE);
+        $this->upgradeProgress->start($this->typo3Version->getVersion());
+
+        $composerResult = $this->composerService->upgradePackages($packages, false);
+        if (!$composerResult->success) {
+            $this->upgradeProgress->restoreFiles();
+            $this->upgradeProgress->fail();
+            return new OperationResult('upgrade', $packages, $composerResult, null, null, $composerResult->output);
+        }
+        $this->cache->flushByTag(PackageInformationService::CACHE_TAG_OUTDATED);
+
+        return $this->setUpNewVersion($composerResult, $packages);
+    }
+
+    /**
+     * What has to happen after Composer. Can be repeated if it failed.
+     *
+     * @param list<string> $packages
+     */
+    private function setUpNewVersion(ComposerResult $composerResult, array $packages): OperationResult
+    {
+        $this->upgradeProgress->setStep(UpgradeProgress::STEP_CACHE);
+        $cacheFlush = $this->composerService->flushCache();
+        $this->upgradeProgress->setStep(UpgradeProgress::STEP_SETUP);
+        $extensionSetup = $this->composerService->runExtensionSetup();
+        if ($cacheFlush->success && $extensionSetup->success) {
+            $this->upgradeProgress->setStep(UpgradeProgress::STEP_DONE);
+        } else {
+            $this->upgradeProgress->fail();
+        }
+
+        return new OperationResult(
+            kind: 'upgrade',
+            packages: $packages,
+            composer: $composerResult,
+            extensionSetup: $extensionSetup,
+            cacheFlush: $cacheFlush,
+            combinedOutput: $composerResult->output . $this->formatStep('Cache Flush', $cacheFlush) . $this->formatStep('Extension Setup', $extensionSetup),
         );
     }
 

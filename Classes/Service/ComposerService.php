@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Command\RunWizardCommand;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\OperationOptions;
 use Ochorocho\PackageManager\File\JsonFile;
@@ -58,6 +59,57 @@ class ComposerService
             $arguments[] = '--with-all-dependencies';
         }
         return $this->executeComposerCommand($arguments, $dryRun);
+    }
+
+    /**
+     * Upgrade TYPO3 and the packages that need it, see UpgradeCommand
+     *
+     * @param list<string> $packages Package names, optionally with a version
+     */
+    public function upgradePackages(array $packages, bool $dryRun = true): ComposerResult
+    {
+        $development = array_values(array_filter($packages, fn(string $package): bool => $this->areDevelopmentPackages([$package])));
+        if ($dryRun || $development === []) {
+            return $this->requirePackages($packages, $dryRun);
+        }
+
+        // One command can't change both sections of composer.json.
+        $hasVersion = static fn(string $package): bool => str_contains($package, ':');
+        $production = array_values(array_filter(array_diff($packages, $development), $hasVersion));
+        $development = array_values(array_filter($development, $hasVersion));
+        $names = array_map(static fn(string $package): string => explode(':', $package, 2)[0], $packages);
+        $commands = array_filter([
+            $production === [] ? null : ['require', '--no-update', ...$production],
+            $development === [] ? null : ['require', '--dev', '--no-update', ...$development],
+            ['update', ...$names, '--with-all-dependencies'],
+        ]);
+
+        $executed = [];
+        $result = ComposerResult::failure('');
+        foreach ($commands as $command) {
+            $result = $this->executeComposerCommand($command, false);
+            $executed[] = $result->command;
+            if (!$result->success) {
+                break;
+            }
+        }
+
+        return new ComposerResult($result->success, $result->output, $result->errorOutput, $result->exitCode, false, implode(' && ', $executed));
+    }
+
+    public function runUpgradeWizard(string $identifier, bool $deny): ComposerResult
+    {
+        return $this->executeTypo3Command([RunWizardCommand::NAME, $identifier, ...($deny ? ['--deny'] : [])], 'upgrade:run ' . $identifier);
+    }
+
+    public function updateReferenceIndex(): ComposerResult
+    {
+        return $this->executeTypo3Command(['referenceindex:update'], 'referenceindex:update');
+    }
+
+    public function updateLanguagePacks(): ComposerResult
+    {
+        return $this->executeTypo3Command(['language:update'], 'language:update');
     }
 
     /**
@@ -221,6 +273,15 @@ class ComposerService
         }
 
         return ComposerResult::fromCliResult($this->composer->run([...$args, '--ansi'], self::OPERATION_TIMEOUT), $this->buildDisplayCommand($args), $dryRun);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param string $displayCommand The command an administrator would use
+     */
+    private function executeTypo3Command(array $arguments, string $displayCommand): ComposerResult
+    {
+        return ComposerResult::fromCliResult($this->composer->runTypo3([...$arguments, '--ansi'], self::OPERATION_TIMEOUT), 'typo3 ' . $displayCommand);
     }
 
     /**

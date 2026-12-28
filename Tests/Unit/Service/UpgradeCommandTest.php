@@ -35,7 +35,7 @@ final class UpgradeCommandTest extends UnitTestCase
             'composer require --dev --no-update "typo3/cms-lowlevel:^15.4" "a/update:^2.1.0"',
             'composer update typo3/cms-core a/ready typo3/cms-lowlevel a/update --with-all-dependencies',
         ], $command->commands);
-        self::assertSame(['typo3/cms-core:^15.4', 'a/ready', 'typo3/cms-lowlevel:^15.4', 'a/update'], $command->packages);
+        self::assertSame(['typo3/cms-core:^15.4', 'a/ready', 'typo3/cms-lowlevel:^15.4', 'a/update:^2.1.0'], $command->packages);
     }
 
     #[Test]

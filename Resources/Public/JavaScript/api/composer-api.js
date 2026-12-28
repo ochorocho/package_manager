@@ -35,6 +35,19 @@ export async function fetchUpgradeReadiness() {
     return response.resolve();
 }
 
+/**
+ * The upgrade of TYPO3 that is not finished yet, null if there is none.
+ */
+export async function fetchUpgradeState() {
+    const response = await new AjaxRequest(url('upgrade_state')).get();
+    return (await response.resolve()).upgrade;
+}
+
+export async function finishUpgrade() {
+    const response = await new AjaxRequest(url('upgrade_finish')).post({});
+    return response.resolve();
+}
+
 export async function fetchDependencyTree() {
     const response = await new AjaxRequest(url('dependency_tree')).get();
     return response.resolve();
