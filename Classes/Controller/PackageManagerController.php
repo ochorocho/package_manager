@@ -9,6 +9,8 @@ use Ochorocho\PackageManager\Service\Labels;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
+use TYPO3\CMS\Backend\Template\Components\ButtonBar;
+use TYPO3\CMS\Backend\Template\Components\Buttons\DropDownButton;
 use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Imaging\IconFactory;
@@ -52,16 +54,7 @@ readonly class PackageManagerController
         $docHeader = $view->getDocHeaderComponent();
         // Each page has its own button to load its data again.
         $docHeader->disableAutomaticReloadButton();
-        foreach (self::PAGES as $page => $icon) {
-            $docHeader->getButtonBar()->addButton(
-                $this->componentFactory->createGenericButton()
-                    ->setLabel($this->labels->get('page.' . $page))
-                    ->setShowLabelText(true)
-                    ->setIcon($this->iconFactory->getIcon($icon, IconSize::SMALL))
-                    // Enabled by package-manager.js, a click before would be lost.
-                    ->setAttributes(['data-package-manager-page' => $page, 'disabled' => 'disabled'])
-            );
-        }
+        $docHeader->getButtonBar()->addButton($this->createPageMenu(), ButtonBar::BUTTON_POSITION_LEFT, 0);
 
         $view->assignMultiple([
             'phpBinary' => $this->phpBinaryProvider->get(),
@@ -69,5 +62,27 @@ readonly class PackageManagerController
         ]);
 
         return $view->renderResponse('PackageManager/Index');
+    }
+
+    /**
+     * The last page is only known in the browser, so package-manager.js marks it and enables the button.
+     */
+    private function createPageMenu(): DropDownButton
+    {
+        $menu = $this->componentFactory->createDropDownButton()
+            ->setLabel($this->labels->get('page.menu'))
+            ->setShowLabelText(true)
+            ->setDisabled(true);
+        foreach (self::PAGES as $page => $icon) {
+            $menu->addItem(
+                $this->componentFactory->createDropDownRadio()
+                    ->setTag('button')
+                    ->setLabel($this->labels->get('page.' . $page))
+                    ->setIcon($this->iconFactory->getIcon($icon, IconSize::SMALL))
+                    ->setAttribute('data-package-manager-page', $page)
+            );
+        }
+
+        return $menu;
     }
 }

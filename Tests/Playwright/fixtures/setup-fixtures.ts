@@ -135,20 +135,28 @@ export class BackendHelper {
     }
 
     /**
-     * Button in the document header that opens a page of the module
+     * Button of the menu in the document header, named by the current page
      */
-    pageButton(name: string): Locator {
-        return this.contentFrame.locator('.module-docheader').getByRole('button', { name, exact: true });
+    get pageMenu(): Locator {
+        return this.contentFrame.locator('.module-docheader').getByRole('button', { name: /^Page/ });
+    }
+
+    /**
+     * Entry of the menu, which is only visible while the menu is open
+     */
+    pageEntry(name: string): Locator {
+        return this.contentFrame.locator('.module-docheader .dropdown-menu').getByRole('button', { name, exact: true });
     }
 
     async openPage(name: string): Promise<void> {
-        const button = this.pageButton(name);
-        await expect(button).toBeEnabled();
-        // A dialog can cover the button, such as the result of an operation.
-        if ((await button.getAttribute('aria-current')) !== 'page') {
-            await button.click();
+        await expect(this.pageMenu).toBeEnabled();
+        // A dialog can cover the menu, such as the result of an operation.
+        if ((await this.pageMenu.innerText()).includes(name)) {
+            return;
         }
-        await expect(button).toHaveAttribute('aria-current', 'page');
+        await this.pageMenu.click();
+        await this.pageEntry(name).click();
+        await expect(this.pageMenu).toHaveAccessibleName(`Page: ${name}`);
     }
 }
 

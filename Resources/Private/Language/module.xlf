@@ -4,6 +4,7 @@
         <header/>
         <body>
             <!-- Pages of the module -->
+            <trans-unit id="page.menu"><source>Page</source></trans-unit>
             <trans-unit id="page.installed"><source>Installed Packages</source></trans-unit>
             <trans-unit id="page.search"><source>Search Registry</source></trans-unit>
             <trans-unit id="page.composer"><source>Composer Info</source></trans-unit>

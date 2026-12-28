@@ -13,6 +13,7 @@
 
 import { html, LitElement, nothing } from 'lit';
 import BrowserSession from '@typo3/backend/storage/browser-session.js';
+import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { loadDialogStyles } from '@ochorocho/package-manager/util/dialog-styles.js';
@@ -30,10 +31,30 @@ const SESSION_KEY = 'package-manager.tab';
 const PAGES = Object.values(PAGE_IDS);
 
 /**
+ * The same as DropDownRadio of the core, which only renders it on the server
+ */
+function createStatusIcon(isActive) {
+    const status = document.createElement('span');
+    status.className = isActive ? 'text-primary' : '';
+    const icon = document.createElement('typo3-backend-icon');
+    icon.setAttribute('identifier', isActive ? 'actions-dot' : 'empty-empty');
+    icon.setAttribute('size', 'small');
+    status.append(icon);
+    return status;
+}
+
+function createHiddenText(text) {
+    const element = document.createElement('span');
+    element.className = 'visually-hidden';
+    element.textContent = text;
+    return element;
+}
+
+/**
  * `<typo3-package-manager>` — shell custom element for the Package
  * Manager backend module.
  *
- * Owns only the active page. The buttons to change it are in the document
+ * Owns only the active page. The menu to change it is in the document
  * header, which is rendered by the server. Each page is a child custom element
  * that loads + manages its own data. It is created when the page is opened
  * first and then stays, so filters and searches survive a change of the page.
@@ -51,8 +72,15 @@ export class PackageManager extends LitElement {
         const storedPage = BrowserSession.get(SESSION_KEY);
         this.activePage = PAGES.includes(storedPage) ? storedPage : PAGE_IDS.INSTALLED;
         this.openedPages = new Set([this.activePage]);
-        this.pageButtons = [...document.querySelectorAll('[data-package-manager-page]')];
-        this._onPageClick = (event) => this.selectPage(event.currentTarget.dataset.packageManagerPage);
+        this.pageItems = [...document.querySelectorAll('[data-package-manager-page]')];
+        this.pageToggle = this.pageItems[0].closest('.btn-group').querySelector('.dropdown-toggle');
+        // The texts of the server, the labels in the browser cache can be older.
+        this.pageMenuLabel = this.pageToggle.textContent.trim();
+        this._onPageClick = (event) => {
+            this.selectPage(event.currentTarget.dataset.packageManagerPage);
+            // The menu closes, and the focus would be lost with it.
+            this.pageToggle.focus();
+        };
         this.progressMessage = '';
         this._onBusyChanged = (event) => {
             this.progressMessage = event.detail.message;
@@ -63,17 +91,14 @@ export class PackageManager extends LitElement {
         super.connectedCallback();
         loadDialogStyles();
         document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
-        for (const button of this.pageButtons) {
-            button.addEventListener('click', this._onPageClick);
-            button.disabled = false;
-        }
+        this.pageItems.forEach((item) => item.addEventListener('click', this._onPageClick));
         resumeOperation();
     }
 
     disconnectedCallback() {
         super.disconnectedCallback();
         document.removeEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
-        this.pageButtons.forEach((button) => button.removeEventListener('click', this._onPageClick));
+        this.pageItems.forEach((item) => item.removeEventListener('click', this._onPageClick));
     }
 
     createRenderRoot() {
@@ -85,16 +110,18 @@ export class PackageManager extends LitElement {
         if (!changedProperties.has('activePage')) {
             return;
         }
-        for (const button of this.pageButtons) {
-            const isActive = button.dataset.packageManagerPage === this.activePage;
-            button.classList.toggle('active', isActive);
+        for (const item of this.pageItems) {
+            const isActive = item.dataset.packageManagerPage === this.activePage;
+            const [status, icon] = item.children;
+            status.replaceWith(createStatusIcon(isActive));
             if (isActive) {
-                button.setAttribute('aria-current', 'page');
-                button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                item.setAttribute('aria-current', 'page');
+                this.pageToggle.replaceChildren(icon.cloneNode(true), ' ', createHiddenText(`${this.pageMenuLabel}:`), ` ${item.textContent.trim()}`);
             } else {
-                button.removeAttribute('aria-current');
+                item.removeAttribute('aria-current');
             }
         }
+        this.pageToggle.disabled = false;
     }
 
     render() {
