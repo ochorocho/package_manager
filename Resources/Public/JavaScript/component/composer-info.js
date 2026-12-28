@@ -8,6 +8,7 @@ import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
 import '@ochorocho/package-manager/component/composer-maintenance.js';
 import '@ochorocho/package-manager/component/licenses.js';
+import '@ochorocho/package-manager/component/upgrade-readiness.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { formatAge, formatDate } from '@ochorocho/package-manager/util/format.js';
 import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
@@ -102,6 +103,7 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                     <typo3-package-manager-composer-maintenance></typo3-package-manager-composer-maintenance>
                     <typo3-package-manager-composer-diagnosis></typo3-package-manager-composer-diagnosis>
                     <typo3-package-manager-licenses></typo3-package-manager-licenses>
+                    <typo3-package-manager-upgrade-readiness></typo3-package-manager-upgrade-readiness>
                 ` : nothing}
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
             </div>

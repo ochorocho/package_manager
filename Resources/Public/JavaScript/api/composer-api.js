@@ -30,6 +30,11 @@ export async function fetchLicenses() {
     return response.resolve();
 }
 
+export async function fetchUpgradeReadiness() {
+    const response = await new AjaxRequest(url('upgrade_readiness')).get();
+    return response.resolve();
+}
+
 export async function fetchDependencyTree() {
     const response = await new AjaxRequest(url('dependency_tree')).get();
     return response.resolve();

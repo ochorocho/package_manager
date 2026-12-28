@@ -189,6 +189,18 @@ test.describe('Package Manager maintenance', () => {
         await expect(licenses.locator('a[href^="https://"]').first()).toBeVisible();
     });
 
+    test('The readiness for the next TYPO3 version is checked', async ({ backend }) => {
+        await backend.openPackageManager();
+        const frame = backend.contentFrame;
+        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await frame.getByRole('button', { name: 'Check readiness' }).click({ timeout: 60000 });
+
+        const readiness = frame.locator('typo3-package-manager-upgrade-readiness');
+        await expect(readiness).toContainText(/\d+ of \d+ packages that need TYPO3 allow version \d+/, { timeout: 80000 });
+        await expect(readiness.getByRole('row', { name: /^ochorocho\/package-manager / })).toContainText('Local package');
+        await expect(readiness.getByRole('row', { name: /^typo3\/cms-core / })).toHaveCount(0);
+    });
+
     test('The preview warns about changed files', async ({ backend, page }) => {
         await page.route(/package-manager\/remove(\?|$)/, (route) => route.fulfill({
             contentType: 'application/json',

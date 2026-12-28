@@ -86,6 +86,12 @@ return [
         'methods' => ['GET'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_upgrade_readiness' => [
+        'path' => '/package-manager/upgrade-readiness',
+        'target' => PackageController::class . '::getUpgradeReadiness',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_composer_info' => [
         'path' => '/package-manager/composer-info',
         'target' => ComposerController::class . '::getComposerInfo',
