@@ -17,6 +17,21 @@
     flex: 1 1 12rem;
 }
 
+/* Stays below the header of the module, which is sticky as well. */
+.pm-card-header-sticky {
+    position: sticky;
+    top: var(--module-docheader-sticky-height);
+    z-index: 1;
+    padding-bottom: 0.75rem;
+    background: var(--typo3-card-bg);
+    border-radius: var(--typo3-card-border-radius);
+}
+
+/* "hidden" of the backend would make the card the scroll container of the header. */
+.card:has(> .pm-card-header-sticky) {
+    overflow: clip;
+}
+
 /* A status without content, which screen readers only announce if it exists before. */
 .package-manager .card-body:has(> [role="status"]:only-child:empty) {
     padding-top: 0;
@@ -62,11 +77,6 @@
     overflow-y: auto;
 }
 
-.pm-scroll-600 {
-    max-height: 600px;
-    overflow-y: auto;
-}
-
 .pm-filter {
     max-width: 20rem;
 }
@@ -77,6 +87,8 @@
     align-items: center;
     gap: 0.25rem 0.5rem;
     padding-block: 0.25rem;
+    /* Not behind the sticky headers when the keyboard moves the focus. */
+    scroll-margin-block: calc(var(--module-docheader-sticky-height) + 7.5rem) 1rem;
 }
 
 .pm-tree-group {

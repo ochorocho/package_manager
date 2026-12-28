@@ -187,3 +187,35 @@ test('Buttons of a card are next to its title, or below if there is no space', a
         expect(narrow.button.y).toBeGreaterThan(narrow.text.y + narrow.text.height);
     }).toPass({ timeout: 10000 });
 });
+
+test('The dependency tree scrolls with the page and keeps its buttons visible', async ({ backend, page }) => {
+    await backend.openPackageManager();
+    const frame = backend.contentFrame;
+    await frame.getByRole('tab', { name: 'Dependency Tree' }).click();
+    const tree = frame.getByRole('tree');
+    await expect(tree).toBeVisible({ timeout: 60000 });
+    await frame.getByRole('button', { name: 'Level 1' }).click();
+    const collapse = frame.getByRole('button', { name: 'Collapse', exact: true });
+
+    // Neither the tree nor its card has an own scrollbar.
+    expect(await tree.evaluate((element) => [element, element.parentElement!].every((e) => e.scrollHeight <= e.clientHeight))).toBe(true);
+
+    const nodes = tree.getByRole('treeitem');
+    await nodes.first().focus();
+    await page.keyboard.press('End');
+    await expect(nodes.last()).toBeFocused();
+    await expect(nodes.last()).toBeInViewport();
+    await expect(collapse).toBeInViewport();
+
+    // The focused row is below the sticky header, not behind it.
+    const header = frame.locator('.pm-card-header-sticky');
+    for (let i = 0; i < 40; i++) {
+        await page.keyboard.press('ArrowUp');
+    }
+    const row = frame.locator('[role="treeitem"]:focus > .pm-tree-row');
+    const [rowBox, headerBox] = [(await row.boundingBox())!, (await header.boundingBox())!];
+    expect(rowBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+
+    await collapse.click();
+    await expect(tree.locator('[aria-expanded="true"]')).toHaveCount(0);
+});
