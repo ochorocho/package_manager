@@ -1,3 +1,4 @@
+import { expectNoScrollbar } from '../fixtures/layout';
 import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
@@ -98,6 +99,21 @@ test.describe('Package Manager Composer commands', () => {
         await expect(versions.filter({ hasText: '4.1.4' })).toHaveCount(1);
         await expect(versions.filter({ hasText: /^[12]\./ })).toHaveCount(0);
         await expect(modal.locator('#pm-versions option[value^="2."]')).toHaveCount(0);
+
+        // The list expands in place, the dialog scrolls and the header stays visible.
+        const table = modal.locator('#pm-available-versions');
+        await expect(table.locator('tbody tr')).toHaveCount(5);
+        const more = modal.getByRole('button', { name: 'Show more' });
+        await expect(more.locator('svg')).toBeVisible();
+        await more.click();
+        const less = modal.getByRole('button', { name: 'Show less' });
+        await expect(less).toHaveAttribute('aria-expanded', 'true');
+        expect(await table.locator('tbody tr').count()).toBeGreaterThan(5);
+        await expectNoScrollbar(modal.locator('.pm-sticky-table'));
+        await table.locator('tbody tr').last().scrollIntoViewIfNeeded();
+        await expect(table.getByRole('columnheader', { name: 'Released' })).toBeInViewport({ ratio: 1 });
+        await less.click();
+        await expect(table.locator('tbody tr')).toHaveCount(5);
 
         await modal.getByRole('button', { name: 'Check', exact: true }).click();
         await expect(modal.locator('#pm-version-error')).toBeVisible();
