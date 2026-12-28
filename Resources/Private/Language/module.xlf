@@ -360,6 +360,8 @@
             <trans-unit id="update.select.column"><source>Select</source></trans-unit>
             <trans-unit id="update.selected"><source>Update selected (%s)</source></trans-unit>
             <trans-unit id="update.all"><source>Update all</source></trans-unit>
+            <trans-unit id="update.options"><source>Options</source></trans-unit>
+            <trans-unit id="update.options.active"><source>Options (%s active)</source></trans-unit>
             <trans-unit id="update.patchOnly"><source>Only patch versions</source></trans-unit>
             <trans-unit id="update.minimalChanges"><source>Keep the dependencies of selected packages where possible</source></trans-unit>
             <trans-unit id="operation.allPackages"><source>all packages</source></trans-unit>
