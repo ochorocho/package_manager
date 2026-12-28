@@ -17,10 +17,16 @@ import { runOperation } from '@ochorocho/package-manager/util/operation-runner.j
 import { EVENTS, SEARCH_DEBOUNCE_MS } from '@ochorocho/package-manager/util/constants.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { renderRefreshButton } from '@ochorocho/package-manager/util/refresh-button.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 const MAX_VISIBLE_PAGES = 5;
+const COLUMNS = {
+    name: { value: ({ name }) => name },
+    source: { value: ({ source }) => source },
+};
 const SESSION_KEY = 'package-manager.search';
 
 /**
@@ -29,7 +35,8 @@ const SESSION_KEY = 'package-manager.search';
  * Owns the cross-source package search: a debounced query input, paginated
  * Packagist results merged with results from any configured local
  * repositories, and per-row Install/Update buttons. The updates are loaded
- * after the results, as Composer may need some time to find them. Refetches the current
+ * after the results, as Composer may need some time to find them. To sort the results,
+ * those of all pages are loaded and split into pages here. Refetches the current
  * page after any operation completes so installed-state badges stay
  * accurate.
  */
@@ -48,6 +55,10 @@ export class SearchPanel extends BusyState(LitElement) {
         error: { type: String, state: true },
         extensionsOnly: { type: Boolean, state: true },
         dev: { type: Boolean, state: true },
+        sort: { type: Object, state: true },
+        allResults: { type: Array, state: true },
+        isLimited: { type: Boolean, state: true },
+        sortError: { type: Object, state: true },
     };
 
     constructor() {
@@ -65,6 +76,12 @@ export class SearchPanel extends BusyState(LitElement) {
         this.error = null;
         this.extensionsOnly = true;
         this.dev = false;
+        // By relevance, the order of Packagist
+        this.sort = null;
+        this.allResults = [];
+        this.perPage = 0;
+        this.isLimited = false;
+        this.sortError = null;
         this._requestId = 0;
         this._debounceHandle = null;
         this._outdatedRequest = null;
@@ -72,7 +89,7 @@ export class SearchPanel extends BusyState(LitElement) {
             this._outdatedRequest = null;
             this.outdated = {};
             if (event.detail?.success && this.query.length >= 2) {
-                this.performSearch(this.page);
+                this.goToPage(this.page, { reload: true });
             }
         };
     }
@@ -125,6 +142,8 @@ export class SearchPanel extends BusyState(LitElement) {
             this.total = 0;
             this.loading = false;
             this.error = null;
+            this.sortError = null;
+            this.sort = null;
             BrowserSession.unset(SESSION_KEY);
         }
     }
@@ -144,7 +163,7 @@ export class SearchPanel extends BusyState(LitElement) {
             return;
         }
         this._outdatedRequest = null;
-        await this.performSearch(this.page);
+        await this.goToPage(this.page, { reload: true });
     }
 
     async performSearch(page = 1) {
@@ -155,8 +174,10 @@ export class SearchPanel extends BusyState(LitElement) {
         const requestId = ++this._requestId;
         this.loading = true;
         this.error = null;
+        this.sortError = null;
+        this.sort = null;
         this.page = page;
-        BrowserSession.set(SESSION_KEY, JSON.stringify({ query: this.query, page, extensionsOnly: this.extensionsOnly }));
+        this.storeSearch();
         try {
             const data = await searchPackages(this.query, page, this.extensionsOnly);
             if (requestId !== this._requestId) {
@@ -182,6 +203,82 @@ export class SearchPanel extends BusyState(LitElement) {
                 this.loading = false;
             }
         }
+    }
+
+    /**
+     * Sort the results of all pages. If they can't be loaded, the list stays as it is.
+     */
+    async performSort(sort, page = 1) {
+        const requestId = ++this._requestId;
+        this.loading = true;
+        this.sortError = null;
+        try {
+            const data = await searchPackages(this.query, 1, this.extensionsOnly, true);
+            if (requestId !== this._requestId) {
+                return;
+            }
+            const failures = data.failures.filter(({ label }) => !this.failures.some((known) => known.label === label));
+            if (failures.length > 0) {
+                this.sortError = { sort, page, detail: this.describeFailures(failures) };
+                return;
+            }
+            this.allResults = [...data.localResults, ...data.packages];
+            this.localResults = data.localResults;
+            this.sources = data.sources;
+            this.failures = data.failures;
+            this.total = data.total;
+            this.perPage = data.perPage;
+            this.isLimited = data.isLimited;
+            this.sort = sort;
+            this.page = Math.min(page, this.sortedPages());
+            this.storeSearch();
+            if (this.allResults.some((pkg) => pkg.isInstalled)) {
+                this.loadOutdated();
+            }
+        } catch (error) {
+            console.error(error);
+            const detail = await resolveErrorMessage(error);
+            if (requestId === this._requestId) {
+                this.sortError = { sort, page, detail };
+            }
+        } finally {
+            if (requestId === this._requestId) {
+                this.loading = false;
+            }
+        }
+    }
+
+    handleSort(sort) {
+        if (sort === null) {
+            this.performSearch();
+        } else if (this.sort === null) {
+            this.performSort(sort);
+        } else {
+            this.sort = sort;
+            this.page = 1;
+        }
+    }
+
+    async goToPage(page, { reload = false } = {}) {
+        if (this.sort === null) {
+            await this.performSearch(page);
+        } else if (reload) {
+            await this.performSort(this.sort, page);
+        } else {
+            this.page = page;
+        }
+    }
+
+    sortedPages() {
+        return Math.max(1, Math.ceil(this.allResults.length / this.perPage));
+    }
+
+    /**
+     * The order is not stored, so a sorted list starts with the first page again.
+     */
+    storeSearch() {
+        const page = this.sort === null ? this.page : 1;
+        BrowserSession.set(SESSION_KEY, JSON.stringify({ query: this.query, page, extensionsOnly: this.extensionsOnly }));
     }
 
     /**
@@ -346,7 +443,10 @@ export class SearchPanel extends BusyState(LitElement) {
     }
 
     renderResults() {
-        const allResults = [...this.localResults, ...this.packagistResults];
+        const allResults = this.sort === null
+            ? [...this.localResults, ...this.packagistResults]
+            : sortRows(this.allResults, this.sort, COLUMNS).slice((this.page - 1) * this.perPage, this.page * this.perPage);
+        const totalPages = this.sort === null ? this.totalPages : this.sortedPages();
 
         if (this.error !== null) {
             return renderError({ message: labels.get('search.error'), detail: this.error, retry: () => this.performSearch(this.page) });
@@ -367,15 +467,26 @@ export class SearchPanel extends BusyState(LitElement) {
         }
 
         const subtitle = this.sources.map((s) => `${s.label} (${s.count})`).join(', ');
+        const header = (column, label) => renderSortableHeader({
+            table: 'search',
+            column,
+            label,
+            sort: this.sort,
+            onSort: (sort) => this.handleSort(sort),
+            originalLabel: labels.get('search.sort.relevance'),
+        });
 
-        return html`${this.renderFailures()}${this.renderResultsCard(html`
+        return html`${this.renderFailures()}${this.renderSortError()}${this.renderResultsCard(html`
+            ${this.sort !== null && this.isLimited ? html`
+                <div class="card-body"><p class="mb-0">${labels.get('search.sort.limited')}</p></div>
+            ` : nothing}
             <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
-                            <th>${labels.get('search.column.package')}</th>
+                            ${header('name', labels.get('search.column.package'))}
                             <th class="d-none d-md-table-cell">${labels.get('search.column.description')}</th>
-                            <th>${labels.get('search.column.source')}</th>
+                            ${header('source', labels.get('search.column.source'))}
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
@@ -384,7 +495,7 @@ export class SearchPanel extends BusyState(LitElement) {
                     </tbody>
                 </table>
             </div>
-            ${this.totalPages > 1 ? this.renderPagination() : nothing}
+            ${totalPages > 1 ? this.renderPagination(totalPages) : nothing}
         `, subtitle)}`;
     }
 
@@ -396,11 +507,27 @@ export class SearchPanel extends BusyState(LitElement) {
             <div class="mb-4">
                 ${renderError({
                     message: labels.get('search.failures'),
-                    detail: this.failures
-                        .map(({ label, httpStatus }) => (httpStatus ? labels.get('search.failures.status', [label, httpStatus]) : label))
-                        .join(', '),
+                    detail: this.describeFailures(this.failures),
                     retry: () => this.performSearch(this.page),
                 })}
+            </div>
+        `;
+    }
+
+    describeFailures(failures) {
+        return failures
+            .map(({ label, httpStatus }) => (httpStatus ? labels.get('search.failures.status', [label, httpStatus]) : label))
+            .join(', ');
+    }
+
+    renderSortError() {
+        if (this.sortError === null) {
+            return nothing;
+        }
+        const { sort, page, detail } = this.sortError;
+        return html`
+            <div class="mb-4">
+                ${renderError({ message: labels.get('search.sort.error'), detail, retry: () => this.performSort(sort, page) })}
             </div>
         `;
     }
@@ -461,9 +588,9 @@ export class SearchPanel extends BusyState(LitElement) {
         `;
     }
 
-    renderPagination() {
+    renderPagination(totalPages) {
         let startPage = Math.max(1, this.page - Math.floor(MAX_VISIBLE_PAGES / 2));
-        const endPage = Math.min(this.totalPages, startPage + MAX_VISIBLE_PAGES - 1);
+        const endPage = Math.min(totalPages, startPage + MAX_VISIBLE_PAGES - 1);
         if (endPage - startPage < MAX_VISIBLE_PAGES - 1) {
             startPage = Math.max(1, endPage - MAX_VISIBLE_PAGES + 1);
         }
@@ -472,10 +599,10 @@ export class SearchPanel extends BusyState(LitElement) {
             pages.push(i);
         }
         const isFirst = this.page === 1;
-        const isLast = this.page === this.totalPages;
+        const isLast = this.page === totalPages;
         const step = (page, label, disabled) => html`
             <li class="page-item ${disabled ? 'disabled' : ''}">
-                <button type="button" class="page-link" @click=${() => this.performSearch(page)} ?disabled=${disabled}>${label}</button>
+                <button type="button" class="page-link" @click=${() => this.goToPage(page)} ?disabled=${disabled}>${label}</button>
             </li>
         `;
         return html`
@@ -486,9 +613,9 @@ export class SearchPanel extends BusyState(LitElement) {
                         ${pages.map((page) => html`
                             <li class="page-item ${this.page === page ? 'active' : ''}">
                                 <button type="button" class="page-link"
-                                    aria-label="${labels.get('search.pagination.page', [page, this.totalPages])}"
+                                    aria-label="${labels.get('search.pagination.page', [page, totalPages])}"
                                     aria-current=${this.page === page ? 'page' : nothing}
-                                    @click=${() => this.performSearch(page)}>${page}</button>
+                                    @click=${() => this.goToPage(page)}>${page}</button>
                             </li>
                         `)}
                         ${step(this.page + 1, labels.get('search.pagination.next'), isLast)}

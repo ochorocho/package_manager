@@ -7,11 +7,19 @@ import { fetchUpgradeReadiness } from '@ochorocho/package-manager/api/composer-a
 import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { previewOnly } from '@ochorocho/package-manager/util/operation-runner.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 const UPGRADE_GUIDE = 'https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/Administration/Upgrade/Major/Index.html';
 const BADGE_CLASSES = { ready: 'badge-success', update: 'badge-info', local: 'badge-warning', blocked: 'badge-danger', unknown: 'badge-warning' };
+const COLUMNS = {
+    name: { value: ({ name }) => name },
+    version: { value: ({ version }) => version, type: 'version' },
+    // What needs the most attention first
+    status: { value: ({ status }) => rank(['blocked', 'unknown', 'local', 'update', 'ready'], status), type: 'number' },
+};
 
 /**
  * `<typo3-package-manager-upgrade-readiness>`
@@ -23,6 +31,7 @@ export class UpgradeReadiness extends BusyState(LitElement) {
         readiness: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
+        sort: { type: Object, state: true },
     };
 
     constructor() {
@@ -30,6 +39,7 @@ export class UpgradeReadiness extends BusyState(LitElement) {
         this.readiness = null;
         this.loading = false;
         this.error = null;
+        this.sort = { key: 'status', direction: 'ascending' };
     }
 
     createRenderRoot() {
@@ -127,19 +137,22 @@ export class UpgradeReadiness extends BusyState(LitElement) {
     }
 
     renderTable(packages) {
+        const header = (column, label) => renderSortableHeader({
+            table: 'upgrade', column, label, sort: this.sort, onSort: (sort) => { this.sort = sort; },
+        });
         return html`
             <div class="pm-sticky-table mb-0">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>
-                            <th>${labels.get('installed.column.package')}</th>
-                            <th>${labels.get('installed.column.version')}</th>
+                            ${header('name', labels.get('installed.column.package'))}
+                            ${header('version', labels.get('installed.column.version'))}
                             <th>${labels.get('upgrade.column.constraint')}</th>
-                            <th>${labels.get('upgrade.column.result')}</th>
+                            ${header('status', labels.get('upgrade.column.result'))}
                         </tr>
                     </thead>
                     <tbody>
-                        ${packages.map(({ name, version, constraint, status, newVersion }) => html`
+                        ${sortRows(packages, this.sort, COLUMNS).map(({ name, version, constraint, status, newVersion }) => html`
                             <tr>
                                 <td>${name}</td>
                                 <td>${version}</td>

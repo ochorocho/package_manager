@@ -25,7 +25,7 @@ final class PackageSearchServiceTest extends UnitTestCase
     {
         $packagistService = self::createStub(PackagistService::class);
         $packagistService->method('search')->willReturn([
-            'packages' => [PackageInfo::named('a/news', 'packagist.org')], 'total' => 1, 'page' => 1, 'perPage' => 15, 'totalPages' => 1,
+            'packages' => [PackageInfo::named('a/news', 'packagist.org')], 'total' => 1, 'page' => 1, 'perPage' => 15, 'totalPages' => 1, 'isLimited' => false,
         ]);
 
         $result = $this->createSubject($packagistService)->search('news');
@@ -47,6 +47,22 @@ final class PackageSearchServiceTest extends UnitTestCase
         self::assertSame(['label' => 'Packagist.org', 'httpStatus' => null], $result['failures'][1]);
         self::assertCount(1, $result['localResults']);
         self::assertSame([0, 2], [$result['packagistResults']['total'], $result['packagistResults']['page']]);
+    }
+
+    #[Test]
+    public function allResultsAreMergedWithThoseOfOtherRepositories(): void
+    {
+        $packagistService = self::createStub(PackagistService::class);
+        $packagistService->method('searchAll')->willReturn([
+            'packages' => [PackageInfo::named('vendor/news', 'packagist.org'), PackageInfo::named('a/news', 'packagist.org')],
+            'total' => 2, 'page' => 1, 'perPage' => 15, 'totalPages' => 1, 'isLimited' => false,
+        ]);
+
+        $result = $this->createSubject($packagistService)->search('news', all: true);
+
+        self::assertSame(['vendor/news'], array_column($result['localResults'], 'name'));
+        self::assertSame(['a/news'], array_column($result['packagistResults']['packages'], 'name'));
+        self::assertSame(['works' => 1, 'Packagist.org' => 1], array_column($result['sources'], 'count', 'label'));
     }
 
     /**
@@ -95,7 +111,7 @@ final class PackageSearchServiceTest extends UnitTestCase
         $packagistService = self::createStub(PackagistService::class);
         $packagistService->method('search')->willReturn([
             'packages' => [PackageInfo::named('vendor/news', 'packagist.org'), PackageInfo::named('vendor/other', 'packagist.org')],
-            'total' => 2, 'page' => 1, 'perPage' => 15, 'totalPages' => 1,
+            'total' => 2, 'page' => 1, 'perPage' => 15, 'totalPages' => 1, 'isLimited' => false,
         ]);
 
         $result = $this->createSubject($packagistService, $repositories)->search('news');

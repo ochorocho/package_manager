@@ -39,15 +39,16 @@ class PackageSearchService
      * Search across all configured repositories + Packagist
      *
      * Each package is returned once, with the repository Composer takes it from.
+     * With $all, the page is ignored and Packagist returns as much as it can.
      *
      * @return array{
      *   localResults: list<PackageInfo>,
-     *   packagistResults: array{packages: list<PackageInfo>, total: int, page: int, perPage: int, totalPages: int},
+     *   packagistResults: array{packages: list<PackageInfo>, total: int, page: int, perPage: int, totalPages: int, isLimited: bool},
      *   sources: list<array{label: string, count: int}>,
      *   failures: list<array{label: string, httpStatus: int|null}>
      * }
      */
-    public function search(string $query, int $page = 1, bool $extensionsOnly = false): array
+    public function search(string $query, int $page = 1, bool $extensionsOnly = false, bool $all = false): array
     {
         $failures = [];
         $matches = [];
@@ -78,10 +79,13 @@ class PackageSearchService
         }
 
         try {
-            $packagistResults = $this->packagistService->search($query, $page, $extensionsOnly ? self::EXTENSION_TYPE : '');
+            $type = $extensionsOnly ? self::EXTENSION_TYPE : '';
+            $packagistResults = $all
+                ? $this->packagistService->searchAll($query, $type)
+                : $this->packagistService->search($query, $page, $type);
         } catch (SearchFailedException $e) {
             $failures[] = $this->reportFailure(self::PACKAGIST_LABEL, $e);
-            $packagistResults = ['packages' => [], 'total' => 0, 'page' => $page, 'perPage' => PackagistService::PER_PAGE, 'totalPages' => 0];
+            $packagistResults = ['packages' => [], 'total' => 0, 'page' => $page, 'perPage' => PackagistService::PER_PAGE, 'totalPages' => 0, 'isLimited' => false];
         }
         foreach ($candidates as $key => $candidate) {
             if ($candidate['isPackagist']) {
@@ -100,7 +104,7 @@ class PackageSearchService
                 $localResults[] = $package;
             }
         }
-        // Only the packages of this page are known, so those of other pages are counted twice.
+        // Without $all, only the packages of this page are known, so those of other pages are counted twice.
         $packagistResults['total'] -= count($packagistResults['packages']) - count($packagistPackages);
         $packagistResults['packages'] = $packagistPackages;
 

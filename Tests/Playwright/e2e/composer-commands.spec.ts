@@ -116,6 +116,17 @@ test.describe('Package Manager Composer commands', () => {
         await less.click();
         await expect(table.locator('tbody tr')).toHaveCount(5);
 
+        // The newest version is the first one, sorted by the date the oldest.
+        const version = table.getByRole('columnheader', { name: 'Version' });
+        const released = table.getByRole('columnheader', { name: 'Released' });
+        await expect(version).toHaveAttribute('aria-sort', 'descending');
+        const newest = await table.locator('tbody code').first().innerText();
+        await released.getByRole('button', { name: 'Released', exact: true }).click();
+        await released.getByRole('button', { name: 'Sort ascending' }).click();
+        await expect(released).toHaveAttribute('aria-sort', 'ascending');
+        await expect(released.locator('.dropdown-toggle svg').first()).toBeVisible();
+        await expect(table.locator('tbody code').first()).not.toHaveText(newest);
+
         await modal.getByRole('button', { name: 'Check', exact: true }).click();
         await expect(modal.locator('#pm-version-error')).toBeVisible();
 
