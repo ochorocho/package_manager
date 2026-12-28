@@ -12,6 +12,7 @@ import { runOperation } from '@ochorocho/package-manager/util/operation-runner.j
 import { showPackageDetails } from '@ochorocho/package-manager/util/package-details-modal.js';
 import '@ochorocho/package-manager/component/security-audit.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { updateType } from '@ochorocho/package-manager/util/version.js';
@@ -185,7 +186,7 @@ export class InstalledList extends BusyState(LitElement) {
      * Other packages of the project can have updates too, so "Update all" is always available.
      */
     renderUpdateActions() {
-        const selected = [...this.selected].filter((name) => this.outdated[name] !== undefined);
+        const selected = [...this.selected].filter((name) => this.outdated[name]?.installable);
         const option = (id, property, label) => html`
             <div class="form-check mb-0">
                 <input type="checkbox" class="form-check-input" id="${id}" .checked=${this[property]}
@@ -194,7 +195,7 @@ export class InstalledList extends BusyState(LitElement) {
             </div>
         `;
         return html`
-            <div class="card-body mt-3 d-flex flex-wrap gap-3 align-items-center">
+            <div class="card-body d-flex flex-wrap gap-3 align-items-center">
                 <div class="btn-group">
                     <button type="button" class="btn btn-default" name="update-selected"
                         ?disabled=${this.busy || selected.length === 0}
@@ -213,7 +214,7 @@ export class InstalledList extends BusyState(LitElement) {
             icon: 'actions-folder',
             title: labels.get('installed.card.title'),
             subtitle: html`
-                ${labels.get('installed.card.subtitle', [this.packages.length])}
+                ${formatCount('installed.card.subtitle', this.packages.length)}
                 ${this.loadingUpdates ? html`
                     <span class="ms-2" role="status">
                         <typo3-backend-spinner size="small"></typo3-backend-spinner>
@@ -243,7 +244,7 @@ export class InstalledList extends BusyState(LitElement) {
                             <th class="col-checkbox"><span class="visually-hidden">${labels.get('update.select.column')}</span></th>
                             <th>${labels.get('installed.column.package')}</th>
                             <th>${labels.get('installed.column.version')}</th>
-                            <th>${labels.get('installed.column.description')}</th>
+                            <th class="d-none d-md-table-cell">${labels.get('installed.column.description')}</th>
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
@@ -258,13 +259,15 @@ export class InstalledList extends BusyState(LitElement) {
     renderRow(pkg) {
         const outdatedInfo = this.outdated[pkg.name];
         const hasUpdate = outdatedInfo !== undefined;
-        const latestVersion = outdatedInfo?.latest ?? null;
-        const type = hasUpdate ? updateType(pkg.version, latestVersion) : null;
+        // An update keeps the version constraints, so it may not install the latest version.
+        const installable = outdatedInfo?.installable ?? null;
+        const newVersion = installable ?? outdatedInfo?.latest ?? null;
+        const type = hasUpdate ? updateType(pkg.version, newVersion) : null;
         const disabled = this.busy;
         return html`
             <tr>
                 <td class="col-checkbox">
-                    ${hasUpdate ? html`
+                    ${installable ? html`
                         <span class="form-check form-check-type-toggle">
                             <input type="checkbox" class="form-check-input"
                                 aria-label="${labels.get('update.select', [pkg.name])}"
@@ -274,28 +277,30 @@ export class InstalledList extends BusyState(LitElement) {
                     ` : nothing}
                 </td>
                 <td>
-                    <strong>${pkg.name}</strong>
-                    ${pkg.isProtected ? html`
-                        <span class="badge badge-warning ms-2">
-                            <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
-                            ${labels.get('installed.badge.protected')}
-                        </span>
-                    ` : nothing}
-                    ${hasUpdate ? html`
-                        <span class="badge ${UPDATE_BADGE_CLASSES[type] ?? 'badge-info'} ms-2"
-                            title="${labels.get('installed.badge.update.title', [latestVersion])}">
-                            <typo3-backend-icon identifier="actions-arrow-up" size="small"></typo3-backend-icon>
-                            ${labels.get(type ? `installed.badge.update.${type}` : 'action.update')}
-                        </span>
-                    ` : nothing}
+                    <div class="pm-package">
+                        <strong>${pkg.name}</strong>
+                        ${pkg.isProtected ? html`
+                            <span class="badge badge-warning">
+                                <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
+                                ${labels.get('installed.badge.protected')}
+                            </span>
+                        ` : nothing}
+                        ${hasUpdate ? html`
+                            <span class="badge ${UPDATE_BADGE_CLASSES[type] ?? 'badge-info'}"
+                                title="${labels.get(installable ? 'installed.badge.update.title' : 'installed.badge.update.blocked', [newVersion])}">
+                                <typo3-backend-icon identifier="actions-arrow-up" size="small"></typo3-backend-icon>
+                                ${labels.get(type ? `installed.badge.update.${type}` : 'action.update')}
+                            </span>
+                        ` : nothing}
+                    </div>
                 </td>
                 <td>
                     ${pkg.version}
                     ${hasUpdate ? html`
-                        → <strong>${latestVersion}</strong>
+                        → <strong>${newVersion}</strong>
                     ` : nothing}
                 </td>
-                <td>
+                <td class="d-none d-md-table-cell">
                     ${pkg.description || '-'}
                 </td>
                 <td class="col-control">
@@ -305,9 +310,9 @@ export class InstalledList extends BusyState(LitElement) {
                             @click=${() => showPackageDetails(pkg.name)} ?disabled=${disabled}>
                             <typo3-backend-icon identifier="actions-info" size="small"></typo3-backend-icon>
                         </button>
-                        ${hasUpdate ? html`
+                        ${installable ? html`
                             <button type="button" class="btn btn-primary"
-                                title="${labels.get('installed.action.update.title', [latestVersion])}"
+                                title="${labels.get('installed.action.update.title', [installable])}"
                                 aria-label="${labels.get('action.update.of', [pkg.name])}"
                                 @click=${() => this.handleUpdate([pkg.name])} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
@@ -316,7 +321,7 @@ export class InstalledList extends BusyState(LitElement) {
                         ${!pkg.isProtected ? html`
                             <button type="button" class="btn btn-danger"
                                 title="${labels.get('action.remove.of', [pkg.name])}"
-                            aria-label="${labels.get('action.remove.of', [pkg.name])}"
+                                aria-label="${labels.get('action.remove.of', [pkg.name])}"
                                 @click=${() => this.handleRemove(pkg.name)} ?disabled=${disabled}>
                                 <typo3-backend-icon identifier="actions-delete" size="small"></typo3-backend-icon>
                             </button>

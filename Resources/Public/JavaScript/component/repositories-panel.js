@@ -3,6 +3,7 @@ import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchRepositoriesAndAuth } from '@ochorocho/package-manager/api/repository-api.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
@@ -90,7 +91,7 @@ export class RepositoriesPanel extends LitElement {
         return renderCard({
             icon: 'actions-database',
             title: labels.get('repositories.title'),
-            subtitle: labels.get('repositories.subtitle', [this.repositories.length]),
+            subtitle: formatCount('repositories.subtitle', this.repositories.length),
             actions: html`
                 <button type="button" class="btn btn-primary btn-sm"
                     @click=${() => openAddRepositoryModal(() => this.refresh())}>

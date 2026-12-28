@@ -49,10 +49,12 @@ export class Licenses extends LitElement {
             icon: 'actions-list',
             title: labels.get('licenses.title'),
             subtitle: labels.get('licenses.description'),
-            body: html`
-                <button type="button" class="btn btn-default" name="licenses"
+            actions: html`
+                <button type="button" class="btn btn-default btn-sm" name="licenses"
                     ?disabled=${this.loading} @click=${() => this.load()}>${labels.get('licenses.button')}</button>
-                <div class="mt-3" role="status">${this.renderStatus()}</div>
+            `,
+            body: html`
+                <div role="status">${this.renderStatus()}</div>
                 ${this.overview && !this.loading ? this.renderTable(this.overview.packages) : nothing}
             `,
         });

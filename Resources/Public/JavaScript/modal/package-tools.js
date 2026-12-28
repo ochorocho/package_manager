@@ -24,11 +24,11 @@ export function mountPackageTools({ modal, mountPoint, packageName, versions }) 
     const state = { dependents: null, dependentsError: null, version: '', invalid: '', check: null, checkError: null, checking: false };
 
     const update = () => render(html`
-        <h2 class="h5 mt-4 mb-2">${labels.get('dependents.title')}</h2>
+        <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('dependents.title')}</h2>
         ${renderWhy()}
-        <h2 class="h5 mt-4 mb-2">${labels.get('version.title')}</h2>
+        <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('version.title')}</h2>
         ${renderVersionForm()}
-        <h2 class="h5 mt-4 mb-2">${labels.get('repair.title')}</h2>
+        <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('repair.title')}</h2>
         <button type="button" class="btn btn-default" name="reinstall" aria-describedby="pm-repair-hint"
             @click=${() => runAfterClose('reinstall', packageName)}>${labels.get('repair.button')}</button>
         <div class="form-text" id="pm-repair-hint">${labels.get('repair.hint')}</div>

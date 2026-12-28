@@ -210,7 +210,7 @@ export class SearchPanel extends BusyState(LitElement) {
         const content = html`
             <div class="install-with-suggestions">
                 <p>${labels.get('search.suggestions.intro', [packageName])}</p>
-                <h2 class="h5 mt-3 mb-2">${labels.get('search.suggestions.heading')}</h2>
+                <h2 class="h4 fw-bold mt-3 mb-2">${labels.get('search.suggestions.heading')}</h2>
                 <p>${labels.get('search.suggestions.description', [packageName])}</p>
                 <div class="suggestions-list pm-scroll-300">
                     ${entries.map(([name, description]) => html`
@@ -318,7 +318,7 @@ export class SearchPanel extends BusyState(LitElement) {
             <div class="card">
                 <div class="card-body text-center py-5">
                     <typo3-backend-icon identifier="actions-search" size="large" class="mb-3"></typo3-backend-icon>
-                    <h2 class="h5">${labels.get('search.placeholder.title')}</h2>
+                    <h2 class="h4 fw-bold">${labels.get('search.placeholder.title')}</h2>
                     <p class="mb-0">${labels.get('search.placeholder.body')}</p>
                 </div>
             </div>
@@ -357,7 +357,7 @@ export class SearchPanel extends BusyState(LitElement) {
                     <thead>
                         <tr>
                             <th>${labels.get('search.column.package')}</th>
-                            <th>${labels.get('search.column.description')}</th>
+                            <th class="d-none d-md-table-cell">${labels.get('search.column.description')}</th>
                             <th>${labels.get('search.column.source')}</th>
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
@@ -397,18 +397,20 @@ export class SearchPanel extends BusyState(LitElement) {
         return html`
             <tr>
                 <td>
-                    <strong>${pkg.name}</strong>
-                    ${pkg.isInstalled ? html`
-                        <span class="badge badge-success ms-2">${labels.get('search.results.badge.installed', [pkg.installedVersion])}</span>
-                    ` : nothing}
-                    ${pkg.isProtected ? html`
-                        <span class="badge badge-warning ms-2">
-                            <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
-                            ${labels.get('installed.badge.protected')}
-                        </span>
-                    ` : nothing}
+                    <div class="pm-package">
+                        <strong>${pkg.name}</strong>
+                        ${pkg.isInstalled ? html`
+                            <span class="badge badge-success">${labels.get('search.results.badge.installed', [pkg.installedVersion])}</span>
+                        ` : nothing}
+                        ${pkg.isProtected ? html`
+                            <span class="badge badge-warning">
+                                <typo3-backend-icon identifier="actions-lock" size="small"></typo3-backend-icon>
+                                ${labels.get('installed.badge.protected')}
+                            </span>
+                        ` : nothing}
+                    </div>
                 </td>
-                <td>${pkg.description || '-'}</td>
+                <td class="d-none d-md-table-cell">${pkg.description || '-'}</td>
                 <td><span class="badge badge-default">${pkg._source}</span></td>
                 <td class="col-control">
                     <div class="btn-group" role="group">
@@ -432,7 +434,7 @@ export class SearchPanel extends BusyState(LitElement) {
             return nothing;
         }
         return html`
-            <button type="button" class="btn btn-default"
+            <button type="button" class="btn btn-default text-wrap"
                 aria-label="${labels.get('search.action.update.of', [version, packageName])}"
                 @click=${() => this.handleUpdate(packageName)} ?disabled=${this.busy}>
                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>

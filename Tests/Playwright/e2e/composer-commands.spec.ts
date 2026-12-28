@@ -52,8 +52,8 @@ test.describe('Package Manager Composer commands', () => {
             body: JSON.stringify({
                 status: 'ok',
                 outdated: {
-                    'typo3/cms-core': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update' },
-                    'typo3/cms-backend': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update' },
+                    'typo3/cms-core': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update', installable: 'v14.0.1' },
+                    'typo3/cms-backend': { current: 'v14.0.0', latest: 'v14.0.1', latestStatus: 'semver-safe-update', installable: 'v14.0.1' },
                 },
             }),
         }));
@@ -67,6 +67,22 @@ test.describe('Package Manager Composer commands', () => {
         const command = backend.modal.locator.locator('code');
         await expect(command).toContainText('typo3/cms-core', { timeout: 80000 });
         await expect(command).toContainText('typo3/cms-backend');
+    });
+
+    test('A version that an update does not install is only named', async ({ backend, page }) => {
+        await page.route(/package-manager\/outdated/, (route) => route.fulfill({
+            contentType: 'application/json',
+            body: JSON.stringify({
+                status: 'ok',
+                outdated: { 'b13/container': { current: '3.2.4', latest: '4.1.4', latestStatus: 'update-possible', installable: null } },
+            }),
+        }));
+        await backend.openPackageManager();
+        const row = backend.contentFrame.locator('typo3-package-manager-installed-list tbody tr', { hasText: 'b13/container' });
+        await expect(row).toContainText('4.1.4');
+        await expect(row.getByTitle(/an update does not install it/)).toBeVisible();
+        await expect(row.getByRole('button', { name: 'Update b13/container' })).toHaveCount(0);
+        await expect(row.getByRole('checkbox')).toHaveCount(0);
     });
 
     test('Package details explain dependencies and preview another version', async ({ backend }) => {

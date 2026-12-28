@@ -2,6 +2,7 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchDependencyTree } from '@ochorocho/package-manager/api/composer-api.js';
+import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
@@ -116,9 +117,9 @@ export class DependencyTreePanel extends LitElement {
         }
 
         return renderCard({
-            icon: 'apps-pagetree-root',
+            icon: 'actions-pagetree-mount',
             title: labels.get('dependencyTree.title'),
-            subtitle: labels.get('dependencyTree.subtitle', [this.packages.length]),
+            subtitle: formatCount('dependencyTree.subtitle', this.packages.length),
             actions: html`
                 <div class="btn-group" role="group">
                     <button type="button" class="btn btn-default btn-sm"
