@@ -107,7 +107,9 @@ test('Installed packages are sorted with the keyboard, the filter keeps the orde
     }));
     await backend.openPackageManager();
     const list = backend.contentFrame.locator('typo3-package-manager-installed-list');
-    await expect(firstCells(list)).toHaveText(['a/one', 'b/two', 'c/three']);
+    // The first column has the checkboxes.
+    const names = list.locator('.pm-package strong');
+    await expect(names).toHaveText(['a/one', 'b/two', 'c/three']);
     await expect(list.getByRole('columnheader', { name: 'Package' })).toHaveAttribute('aria-sort', 'ascending');
 
     const version = list.getByRole('columnheader', { name: 'Version' });
@@ -117,12 +119,12 @@ test('Installed packages are sorted with the keyboard, the filter keeps the orde
     await page.keyboard.press('Tab');
     await expect(version.getByRole('button', { name: 'Sort ascending' })).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(firstCells(list)).toHaveText(['c/three', 'a/one', 'b/two']);
+    await expect(names).toHaveText(['c/three', 'a/one', 'b/two']);
     await expect(version).toHaveAttribute('aria-sort', 'ascending');
     await expect(toggle).toBeFocused();
 
     await list.getByRole('searchbox').fill('e');
-    await expect(firstCells(list)).toHaveText(['c/three', 'a/one']);
+    await expect(names).toHaveText(['c/three', 'a/one']);
 });
 
 test('The menu is below its column and completely visible', async ({ backend }) => {
