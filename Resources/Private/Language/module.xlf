@@ -29,6 +29,7 @@
             <trans-unit id="installed.load.error"><source>Failed to load installed packages</source></trans-unit>
             <trans-unit id="installed.card.title"><source>Installed Packages</source></trans-unit>
             <trans-unit id="installed.card.subtitle"><source>%s packages</source></trans-unit>
+            <trans-unit id="installed.card.subtitle.one"><source>%s package</source></trans-unit>
             <trans-unit id="installed.empty"><source>No TYPO3 packages installed via Composer</source></trans-unit>
             <trans-unit id="installed.updates.checking"><source>Checking for updates…</source></trans-unit>
             <trans-unit id="installed.updates.button"><source>Check for updates</source></trans-unit>
@@ -39,6 +40,7 @@
             <trans-unit id="installed.column.description"><source>Description</source></trans-unit>
             <trans-unit id="installed.badge.protected"><source>Protected</source></trans-unit>
             <trans-unit id="installed.badge.update.title"><source>Update available: %s</source></trans-unit>
+            <trans-unit id="installed.badge.update.blocked"><source>Version %s is available, but an update does not install it. You can choose it in the details of the package.</source></trans-unit>
             <trans-unit id="installed.action.update.title"><source>Update to %s</source></trans-unit>
 
             <!-- Search tab -->
@@ -105,6 +107,7 @@
             <trans-unit id="dependencyTree.loading"><source>Loading dependency tree...</source></trans-unit>
             <trans-unit id="dependencyTree.title"><source>Dependency Tree</source></trans-unit>
             <trans-unit id="dependencyTree.subtitle"><source>%s packages</source></trans-unit>
+            <trans-unit id="dependencyTree.subtitle.one"><source>%s package</source></trans-unit>
             <trans-unit id="dependencyTree.expandAll"><source>Expand All</source></trans-unit>
             <trans-unit id="dependencyTree.expandAll.title"><source>Expand all nodes</source></trans-unit>
             <trans-unit id="dependencyTree.level1"><source>Level 1</source></trans-unit>
@@ -120,6 +123,7 @@
             <trans-unit id="repositories.loading"><source>Loading repositories...</source></trans-unit>
             <trans-unit id="repositories.title"><source>Configured Repositories</source></trans-unit>
             <trans-unit id="repositories.subtitle"><source>%s repositories</source></trans-unit>
+            <trans-unit id="repositories.subtitle.one"><source>%s repository</source></trans-unit>
             <trans-unit id="repositories.empty"><source>No custom repositories configured. Using Packagist as default.</source></trans-unit>
             <trans-unit id="repositories.column.name"><source>Name</source></trans-unit>
             <trans-unit id="repositories.column.type"><source>Type</source></trans-unit>

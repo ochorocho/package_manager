@@ -1,3 +1,5 @@
+import labels from '~labels/package_manager.module';
+
 /**
  * Small formatting helpers shared across components.
  */
@@ -16,6 +18,13 @@ const ACTION_BADGE_CLASSES = {
  */
 export function actionBadgeClass(action) {
     return ACTION_BADGE_CLASSES[action] ?? 'badge-default';
+}
+
+/**
+ * Text with a number. The label needs a variant for one: `identifier` + ".one".
+ */
+export function formatCount(identifier, count) {
+    return labels.get(count === 1 ? `${identifier}.one` : identifier, [count]);
 }
 
 /**

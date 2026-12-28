@@ -48,11 +48,11 @@ export class ComposerDiagnosis extends LitElement {
             icon: 'actions-check',
             title: labels.get('diagnosis.title'),
             subtitle: labels.get('diagnosis.description'),
-            body: html`
-                <button type="button" class="btn btn-default" name="diagnose"
+            actions: html`
+                <button type="button" class="btn btn-default btn-sm" name="diagnose"
                     ?disabled=${this.running} @click=${() => this.run()}>${labels.get('diagnosis.button')}</button>
-                <div class="mt-3" role="status">${this.renderResult()}</div>
             `,
+            body: html`<div role="status">${this.renderResult()}</div>`,
         });
     }
 

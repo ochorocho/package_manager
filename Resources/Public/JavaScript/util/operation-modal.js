@@ -45,7 +45,7 @@ function renderList(items) {
 
 function renderOperations(operations, summary) {
     return html`
-        <h2 class="h5 mb-2">${labels.get('operation.dryRun.changes')}</h2>
+        <h2 class="h4 fw-bold mb-2">${labels.get('operation.dryRun.changes')}</h2>
         <p class="mb-2">${summary}</p>
         <div class="table-fit mb-3">
             <table class="table table-sm table-striped mb-0">
@@ -183,7 +183,7 @@ export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel
         const modal = Modal.advanced({
             title: labels.get('operation.dryRun.title', [actionLabel, displayName]),
             content: renderDryRunPreview(kind, dryRunData, dependents),
-            size: Modal.sizes.large,
+            size: Modal.sizes.medium,
             severity: dryRunData.success ? SeverityEnum.info : SeverityEnum.error,
             buttons,
         });
@@ -233,7 +233,7 @@ export function showOperationErrorModal({ title, message, output }) {
         content: html`
             <div>
                 ${message ? html`<p>${message}</p>` : nothing}
-                <h2 class="h5">${labels.get('operation.error.modal.output')}</h2>
+                <h2 class="h4 fw-bold">${labels.get('operation.error.modal.output')}</h2>
                 <div class="pm-output-block pm-scroll-200" tabindex="0" role="region"
                     aria-label="${labels.get('operation.error.modal.output')}">${output || labels.get('operation.dryRun.noOutput')}</div>
             </div>

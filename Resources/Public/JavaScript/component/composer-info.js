@@ -230,7 +230,7 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                             <dd class="col-sm-7">${this.renderRequirements(diag.unmetRequirements)}</dd>
                         </dl>
                         ${diag.platform && Object.keys(diag.platform).length > 0 ? html`
-                            <h3 class="h5 mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
+                            <h3 class="h4 fw-bold mb-2">${labels.get('composerInfo.diagnostics.platform')}</h3>
                             <div class="pm-scroll-200" tabindex="0" role="region"
                                 aria-label="${labels.get('composerInfo.diagnostics.platform')}">
                                 ${Object.entries(diag.platform).map(([name, version]) => html`

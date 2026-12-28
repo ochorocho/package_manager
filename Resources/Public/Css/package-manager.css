@@ -5,6 +5,30 @@
  * TYPO3 v14 design tokens.
  */
 
+/* Title and description at the left, buttons at the right or below if there is no space. */
+.pm-card-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.75rem 0;
+}
+
+.pm-card-header > .card-header-body {
+    flex: 1 1 12rem;
+}
+
+/* A status without content, which screen readers only announce if it exists before. */
+.package-manager .card-body:has(> [role="status"]:only-child:empty) {
+    padding-top: 0;
+}
+
+.pm-package {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 0.5rem;
+}
+
 .pm-output-block {
     font-family: var(--typo3-font-family-monospace, monospace);
     font-size: var(--typo3-font-size-small, 0.875rem);

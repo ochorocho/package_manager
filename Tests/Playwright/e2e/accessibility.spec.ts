@@ -167,3 +167,23 @@ test('A list that fails to load can be loaded again', async ({ backend, page }) 
     await frame.getByRole('button', { name: 'Try again' }).click();
     await expect(frame.locator('.card-title', { hasText: 'Configured Repositories' })).toBeVisible();
 });
+
+test('Buttons of a card are next to its title, or below if there is no space', async ({ backend, page }) => {
+    await backend.openPackageManager();
+    const frame = backend.contentFrame;
+    await frame.getByRole('tab', { name: 'Repositories' }).click();
+    const button = frame.getByRole('button', { name: 'Add Credentials' });
+    const text = frame.locator('.card-header-body', { hasText: 'Authentication' });
+    await expect(button).toBeVisible();
+
+    const positions = async () => ({ button: (await button.boundingBox())!, text: (await text.boundingBox())! });
+    const wide = await positions();
+    expect(wide.button.y).toBeLessThan(wide.text.y + wide.text.height);
+    expect(wide.button.x).toBeGreaterThanOrEqual(wide.text.x + wide.text.width);
+
+    await page.setViewportSize({ width: 340, height: 800 });
+    await expect(async () => {
+        const narrow = await positions();
+        expect(narrow.button.y).toBeGreaterThan(narrow.text.y + narrow.text.height);
+    }).toPass({ timeout: 10000 });
+});
