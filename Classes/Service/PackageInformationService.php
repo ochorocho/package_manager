@@ -69,6 +69,7 @@ class PackageInformationService
                 'description' => $package['description'] ?? '',
                 'type' => $package['type'] ?? '',
                 'requires' => $package['require'] ?? [],
+                'replaces' => array_keys($package['replace'] ?? []),
                 'isLocal' => ($package['dist']['type'] ?? '') === 'path',
                 'isFromPackagist' => str_starts_with((string)($package['notification-url'] ?? ''), 'https://packagist.org/'),
             ];

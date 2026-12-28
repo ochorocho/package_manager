@@ -12,6 +12,7 @@ use Ochorocho\PackageManager\Service\UpgradeReadinessService;
 use Ochorocho\PackageManager\Service\UpgradeWizardList;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use TYPO3\CMS\Core\Information\Typo3Version;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
@@ -101,13 +102,27 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
         $package = ['requires' => ['typo3/cms-core' => '^14 || ^15']];
         $result = $this->createSubject(package: $package)->check();
 
-        self::assertSame(['typo3/cms-core:^15.0', 'a/b'], $result['upgrade']['packages']);
+        // "typo3/cms-setup" is not installed, as "typo3/cms-backend" replaces it.
+        self::assertSame(['typo3/cms-core:^15.0', 'typo3/cms-setup:^15.0', 'a/b'], $result['upgrade']['packages']);
         self::assertSame([self::WIZARD], $result['wizards']);
 
         $result = $this->createSubject(['v14.3.14'], package: $package)->check();
 
         self::assertSame([[], []], [$result['upgrade']['packages'], $result['upgrade']['commands']]);
         self::assertSame([], $result['wizards']);
+    }
+
+    /**
+     * @param array<string, mixed> $package
+     */
+    #[Test]
+    #[TestWith([['isLocal' => true]])]
+    #[TestWith([['version' => 'dev-main']])]
+    public function packagesWithoutAStableReleaseAreNotNamedIfTheyFit(array $package): void
+    {
+        $result = $this->createSubject(package: $package + ['requires' => ['typo3/cms-core' => '^14 || ^15']])->check();
+
+        self::assertSame(['typo3/cms-core:^15.0', 'typo3/cms-setup:^15.0'], $result['upgrade']['packages']);
     }
 
     /**
@@ -118,12 +133,12 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
      */
     private function createSubject(array $versions = ['v15.0.0'], array $requires = [], array $package = [], array $releases = []): UpgradeReadinessService
     {
-        $defaults = ['version' => 'v14.3.14', 'type' => 'typo3-cms-framework', 'requires' => [], 'isLocal' => false];
+        $defaults = ['version' => 'v14.3.14', 'type' => 'typo3-cms-framework', 'requires' => [], 'replaces' => [], 'isLocal' => false];
         $packageInformation = self::createStub(PackageInformationService::class);
         $packageInformation->method('getAvailablePackage')->willReturn(['versions' => $versions, 'requires' => $requires]);
         $packageInformation->method('getInstalledPackages')->willReturn([
             'typo3/cms-core' => $defaults,
-            'typo3/cms-backend' => ['requires' => ['typo3/cms-core' => '14.3.14']] + $defaults,
+            'typo3/cms-backend' => ['requires' => ['typo3/cms-core' => '14.3.14'], 'replaces' => ['typo3/cms-setup']] + $defaults,
             'typo3/cms-composer-installers' => ['type' => 'composer-plugin'] + $defaults,
             'a/b' => $package + ['type' => 'typo3-cms-extension'] + $defaults,
         ]);
@@ -133,7 +148,7 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
             array_keys($releases),
             $releases
         ));
-        $packageInformation->method('getRequirements')->willReturn(['require' => ['typo3/cms-core', 'a/b'], 'require-dev' => []]);
+        $packageInformation->method('getRequirements')->willReturn(['require' => ['typo3/cms-core', 'typo3/cms-setup', 'a/b'], 'require-dev' => []]);
         $upgradeWizards = self::createStub(UpgradeWizardList::class);
         $upgradeWizards->method('getOpenWizards')->willReturn([self::WIZARD]);
         $typo3Version = self::createStub(Typo3Version::class);

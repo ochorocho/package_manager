@@ -15,9 +15,10 @@ final class UpgradeCommandTest extends UnitTestCase
     #[Test]
     public function allPackagesOfTheProjectThatNeedTypo3AreNamed(): void
     {
-        $command = $this->create('v15.4.1', ['php', 'typo3/cms-core', 'typo3/cms-backend', 'a/update', 'a/ready', 'a/blocked', 'a/local'], []);
+        $command = $this->create('v15.4.1', ['php', 'typo3/cms-core', 'typo3/cms-backend', 'a/update', 'a/ready', 'a/blocked', 'a/local', 'a/local-ready'], []);
 
-        // Not "typo3/cms-lowlevel" and "a/indirect", which are no requirements of the project.
+        // Not "typo3/cms-lowlevel" and "a/indirect", which are no requirements of the project,
+        // and no local packages: Composer finds no stable version of them.
         self::assertSame(['typo3/cms-core:^15.4', 'typo3/cms-backend:^15.4', 'a/update', 'a/ready', 'a/blocked'], $command->packages);
         self::assertSame(
             ['composer require "typo3/cms-core:^15.4" "typo3/cms-backend:^15.4" a/update a/ready a/blocked --with-all-dependencies'],
@@ -50,15 +51,16 @@ final class UpgradeCommandTest extends UnitTestCase
      */
     private function create(string $version, array $require, array $requireDev): UpgradeCommand
     {
-        $package = static fn(string $name, string $status, string $newVersion = ''): array => [
-            'name' => $name, 'version' => '1.0.0', 'status' => $status, 'constraint' => '^14', 'newVersion' => $newVersion,
+        $package = static fn(string $name, string $status, string $newVersion = '', bool $isFixed = false): array => [
+            'name' => $name, 'version' => '1.0.0', 'status' => $status, 'constraint' => '^14', 'newVersion' => $newVersion, 'isFixed' => $isFixed,
         ];
 
         return UpgradeCommand::create($version, ['require' => $require, 'require-dev' => $requireDev], self::CORE, [
             $package('a/update', 'update', 'v2.1.0'),
             $package('a/ready', 'ready'),
             $package('a/blocked', 'blocked'),
-            $package('a/local', 'local'),
+            $package('a/local', 'local', isFixed: true),
+            $package('a/local-ready', 'ready', isFixed: true),
             $package('a/indirect', 'ready'),
         ]);
     }

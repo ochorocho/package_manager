@@ -36,8 +36,8 @@ final readonly class UpgradeCommand
         $constraint = self::getConstraint($version);
         $names = array_fill_keys($corePackages, $constraint);
         foreach ($packages as $package) {
-            // The version of a local package is the one of its directory.
-            if ($package['status'] !== 'local') {
+            // The version of a local package is the one of its directory. Others that already fit can stay as they are.
+            if ($package['status'] !== 'local' && !($package['status'] === 'ready' && $package['isFixed'])) {
                 $names[$package['name']] = $package['status'] === 'update' ? '^' . ltrim($package['newVersion'], 'v') : '';
             }
         }
