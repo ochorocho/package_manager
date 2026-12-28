@@ -120,6 +120,7 @@ export class DependencyTreePanel extends LitElement {
             icon: 'actions-pagetree-mount',
             title: labels.get('dependencyTree.title'),
             subtitle: formatCount('dependencyTree.subtitle', this.packages.length),
+            sticky: true,
             actions: html`
                 <div class="btn-group" role="group">
                     <button type="button" class="btn btn-default btn-sm"
@@ -143,7 +144,7 @@ export class DependencyTreePanel extends LitElement {
                 </div>
             `,
             content: html`
-                <div class="card-body pm-scroll-600">
+                <div class="card-body">
                     <div class="dependency-tree" role="tree" aria-label="${labels.get('dependencyTree.ariaLabel')}"
                         @keydown=${(e) => this.handleKeydown(e)}>
                         ${this.packages.map((pkg) => this.renderTreeNode(pkg, 1))}
@@ -205,7 +206,9 @@ export class DependencyTreePanel extends LitElement {
         event.preventDefault();
         if (target) {
             this.activeNode = target.dataset.key;
-            target.focus();
+            // The node includes its children, so only scroll to its own row.
+            target.focus({ preventScroll: true });
+            target.querySelector('.pm-tree-row').scrollIntoView({ block: 'nearest' });
         }
     }
 
