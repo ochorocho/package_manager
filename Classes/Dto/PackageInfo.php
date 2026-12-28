@@ -22,6 +22,8 @@ readonly class PackageInfo
         public bool $hasUpdate = false,
         public string $installedVersion = '',
         public bool $isProtected = false,
+        /** @var list<string> Repositories Composer considers as well, see "canonical" */
+        public array $otherSources = [],
     ) {}
 
     /**
@@ -90,6 +92,14 @@ readonly class PackageInfo
     }
 
     /**
+     * Create with a further repository that Composer considers
+     */
+    public function withOtherSource(string $source): self
+    {
+        return new self(...[...get_object_vars($this), 'otherSources' => [...$this->otherSources, $source]]);
+    }
+
+    /**
      * Create with installation status
      */
     public function withInstallationStatus(
@@ -111,6 +121,7 @@ readonly class PackageInfo
             hasUpdate: $hasUpdate,
             installedVersion: $installedVersion,
             isProtected: $isProtected,
+            otherSources: $this->otherSources,
         );
     }
 
@@ -128,6 +139,7 @@ readonly class PackageInfo
             'downloads' => $this->downloads,
             'favers' => $this->favers,
             'source' => $this->source,
+            'otherSources' => $this->otherSources,
             'isInstalled' => $this->isInstalled,
             'hasUpdate' => $this->hasUpdate,
             'installedVersion' => $this->installedVersion,

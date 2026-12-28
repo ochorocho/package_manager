@@ -252,7 +252,7 @@ test.describe('Package Manager maintenance', () => {
     });
 
     test('A failed search is shown together with the other results', async ({ backend, page }) => {
-        let localResults = [{ name: 'vendor/news', description: 'News', source: 'works', isInstalled: false, isProtected: false }];
+        let localResults = [{ name: 'vendor/news', description: 'News', source: 'works', otherSources: ['packagist.org'], isInstalled: false, isProtected: false }];
         await page.route(/package-manager\/search/, (route) => route.fulfill({
             contentType: 'application/json',
             body: JSON.stringify({
@@ -268,6 +268,7 @@ test.describe('Package Manager maintenance', () => {
         const panel = frame.locator('typo3-package-manager-search-panel');
         await expect(panel.getByRole('alert')).toContainText('broken (HTTP status 401), Packagist.org', { timeout: 30000 });
         await expect(panel.getByText('vendor/news')).toBeVisible();
+        await expect(panel.locator('tbody .badge')).toHaveText(['works', 'packagist.org']);
 
         localResults = [];
         await panel.getByRole('button', { name: 'Try again' }).click();
