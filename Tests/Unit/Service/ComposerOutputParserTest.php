@@ -39,6 +39,25 @@ final class ComposerOutputParserTest extends UnitTestCase
     }
 
     #[Test]
+    public function colorsAreIgnored(): void
+    {
+        $output = "\e[32m./composer.json would be updated with:\e[39m\n\e[32m - require.a/b: ^1.2\e[39m\n";
+        $errorOutput = "  - Upgrading \e[32mpsr/log\e[39m (\e[33m1.1.0\e[39m => \e[33m1.1.4\e[39m)\n"
+            . "\e[30;43mWarning: Be careful.\e[39;49m\n"
+            . "\e[37;41m  Could not find a matching version of package a/nope. Check it.  \e[39;49m\n";
+
+        $result = (new ComposerOutputParser(new EnglishLabels()))->parse($output, $errorOutput, false);
+
+        self::assertSame([
+            ['action' => 'updating', 'package' => 'psr/log', 'version' => '1.1.0', 'newVersion' => '1.1.4'],
+            ['action' => 'bumping', 'package' => 'a/b', 'version' => '^1.2'],
+        ], $result['operations']);
+        self::assertSame(['Be careful.'], $result['warnings']);
+        self::assertCount(1, $result['errors']);
+        self::assertStringContainsString('a/nope', $result['errors'][0]);
+    }
+
+    #[Test]
     public function raisedVersionsAreOperations(): void
     {
         $output = "./composer.json would be updated with:\n - require.a/b: ^1.2\n - require-dev.c/d: ^3.4 || ^4.0\n";

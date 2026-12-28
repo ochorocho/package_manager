@@ -100,8 +100,8 @@ final class DiagnosisServiceTest extends UnitTestCase
             Composer version: 2.11.4
             PHP version: 8.3.37
             zip: extension present, unzip present, 7-Zip not available
-            Checking composer.json: WARNING
-            require.a/b : unbound version constraints (@dev) should be avoided
+            Checking composer.json: %ESC%[30;43mWARNING%ESC%[39;49m
+            %ESC%[30;43mrequire.a/b : unbound version constraints (@dev) should be avoided%ESC%[39;49m
             Checking git settings: OK git version 2.47.3
             Checking https connectivity to packagist: WARNING
             Composer version: 2.11.4
@@ -115,7 +115,7 @@ final class DiagnosisServiceTest extends UnitTestCase
                 ['name' => 'git settings', 'status' => 'ok', 'details' => 'git version 2.47.3'],
                 ['name' => 'https connectivity to packagist', 'status' => 'warning', 'details' => ''],
             ],
-            $this->createSubjectWithResult(new CliResult(false, $output, '', 2))->diagnose()['checks']
+            $this->createSubjectWithResult(new CliResult(false, str_replace('%ESC%', "\e", $output), '', 2))->diagnose()['checks']
         );
     }
 

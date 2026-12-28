@@ -117,6 +117,11 @@ test('Installed packages can be filtered', async ({ backend }) => {
     await expect(list.getByText('No installed package matches the filter.')).toBeVisible();
 });
 
+/**
+ * One word per color, as text and as background.
+ */
+const ALL_COLORS = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => `\x1b[3${n}mtext\x1b[39m \x1b[4${n}mbackground\x1b[49m`).join(' ');
+
 test('A failed dry run shows the reason and can not be confirmed', async ({ backend, page }) => {
     await page.route(/package-manager\/remove(\?|$)/, (route) => route.fulfill({
         contentType: 'application/json',
@@ -129,7 +134,7 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
                     success: false,
                     command: 'composer remove a/b --dry-run',
                     output: '',
-                    errorOutput: 'First line\nSecond line\n\nremove [--dev] [--dry-run]\n',
+                    errorOutput: `\x1b[32mFirst line\x1b[39m\n<b>Second</b> line\n${ALL_COLORS}\n\n\x1b[32mremove [--dev] [--dry-run]\x1b[39m\n`,
                     parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
                 },
             },
@@ -149,7 +154,8 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
     await expect(output).toBeVisible();
     await expect(output).toHaveCSS('white-space', 'pre-wrap');
     await expect(output).toHaveCSS('font-family', /mono/i);
-    expect(await output.innerText()).toBe('First line\nSecond line');
+    expect(await output.innerText()).toMatch(/^First line\n<b>Second<\/b> line\n(text background ?){8}$/);
+    await expect(output.getByText('First line')).toHaveCSS('color', 'rgb(126, 231, 135)');
     await expectNoViolations(page, ['typo3-backend-modal .modal-body']);
 });
 

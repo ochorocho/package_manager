@@ -66,7 +66,7 @@ test.describe('Package Manager maintenance', () => {
         const diagnosis = frame.locator('typo3-package-manager-composer-diagnosis');
         await expect(diagnosis).toContainText(/\d+ of \d+ checks passed/, { timeout: 80000 });
         await diagnosis.getByText('Show all output').click();
-        await expect(diagnosis.locator('.pm-output-block')).toContainText('Checking composer.json');
+        await expect(diagnosis.getByRole('region', { name: 'Output' })).toContainText('Checking composer.json');
     });
 
     test('Unmet requirements are named', async ({ backend, page }) => {

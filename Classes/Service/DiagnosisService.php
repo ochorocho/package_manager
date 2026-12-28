@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Cli\AnsiText;
 use Ochorocho\PackageManager\Cli\CliResult;
 use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
@@ -199,16 +200,16 @@ class DiagnosisService
     public function diagnose(): array
     {
         // Exit code 1: warnings, 2: errors. Both are a result.
-        $result = $this->composer->run(['diagnose', '--no-interaction', '--no-ansi'], self::TIMEOUT);
-        $checks = $this->parseChecks($result->output);
+        $result = $this->composer->run(['diagnose', '--no-interaction', '--ansi'], self::TIMEOUT);
+        $checks = $this->parseChecks(AnsiText::removeColors($result->output));
         if ($checks === []) {
             throw new ComposerCommandFailedException(
-                sprintf('"composer diagnose" failed: %s', trim($result->errorOutput)),
+                sprintf('"composer diagnose" failed: %s', trim(AnsiText::removeColors($result->errorOutput))),
                 1798318012
             );
         }
 
-        return ['checks' => $checks, 'output' => trim($result->output . "\n" . $result->errorOutput)];
+        return ['checks' => $checks, 'output' => trim(AnsiText::clean($result->output . "\n" . $result->errorOutput))];
     }
 
     /**

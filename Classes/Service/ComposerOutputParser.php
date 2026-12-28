@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Ochorocho\PackageManager\Cli\AnsiText;
+
 /**
  * Extracts the changes, warnings and errors from Composer's text output, as
  * require, update and remove have no JSON format.
@@ -27,7 +29,7 @@ final class ComposerOutputParser
     public function parse(string $output, string $errorOutput, bool $success = true): array
     {
         // Composer writes nearly everything to stderr, including the operations.
-        $combined = $output . "\n" . $errorOutput;
+        $combined = AnsiText::removeColors($output . "\n" . $errorOutput);
 
         $operations = $this->parseOperations($combined);
         $warnings = $this->parseWarnings($combined);

@@ -4,6 +4,7 @@ import labels from '~labels/package_manager.module';
 import { fetchDiagnosis } from '@ochorocho/package-manager/api/composer-api.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { renderTerminal } from '@ochorocho/package-manager/util/terminal.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -83,8 +84,7 @@ export class ComposerDiagnosis extends LitElement {
             ` : nothing}
             <details>
                 <summary>${labels.get('diagnosis.output')}</summary>
-                <div class="pm-output-block pm-scroll-250 mt-2" tabindex="0" role="region"
-                    aria-label="${labels.get('diagnosis.title')}">${output}</div>
+                <div class="mt-2">${renderTerminal(output)}</div>
             </details>
         `;
     }
