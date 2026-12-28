@@ -19,12 +19,20 @@ const finished = {
 };
 
 /**
- * Answer the status requests. The returned function changes the answer, 'error' lets them fail.
+ * Answer the status requests. The returned function changes the answer: 'error' lets them fail,
+ * 'php-error' is what PHP sends with "display_errors" while Composer replaces its files.
  */
-async function mockStatus(page: Page, answer: object | 'error'): Promise<(next: object | 'error') => void> {
-    await page.route(/package-manager\/operation(\?|$)/, (route) => answer === 'error'
-        ? route.fulfill({ status: 503, body: 'Service unavailable' })
-        : route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ok', operation: answer }) }));
+type Answer = object | 'error' | 'php-error';
+async function mockStatus(page: Page, answer: Answer): Promise<(next: Answer) => void> {
+    await page.route(/package-manager\/operation(\?|$)/, (route) => {
+        if (answer === 'error') {
+            return route.fulfill({ status: 503, body: 'Service unavailable' });
+        }
+        if (answer === 'php-error') {
+            return route.fulfill({ status: 200, contentType: 'text/html', body: '<b>Fatal error</b>: Uncaught Error' });
+        }
+        return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ status: 'ok', operation: answer }) });
+    });
     return (next) => { answer = next; };
 }
 
@@ -47,13 +55,13 @@ test('A running operation is shown again after a reload, and its result too', as
     await expect(page.locator('body')).not.toContainText('Update completed', { timeout: 15000 });
 });
 
-test('A server that does not answer for a while does not end the operation', async ({ backend, page }) => {
+for (const failure of ['error', 'php-error'] as const) test(`A server that does not answer for a while does not end the operation (${failure})`, async ({ backend, page }) => {
     const setAnswer = await mockStatus(page, running);
     await backend.openPackageManager();
     const progress = backend.contentFrame.locator('.callout-info');
     await expect(progress).toContainText('Update: vendor/package');
 
-    setAnswer('error');
+    setAnswer(failure);
     await expect(progress).toContainText('does not answer at the moment');
     setAnswer(running);
     await expect(progress).toContainText('Update: vendor/package');
