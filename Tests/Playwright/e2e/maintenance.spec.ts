@@ -194,7 +194,8 @@ test.describe('Package Manager maintenance', () => {
         // The page scrolls, not the table, and its header stays visible.
         await expectNoScrollbar(licenses.locator('.pm-sticky-table'));
         const lastLink = licenses.getByRole('link').last();
-        await licenses.getByRole('row').last().scrollIntoViewIfNeeded();
+        // Without animation, which would still run when the link gets the focus.
+        await licenses.getByRole('row').last().evaluate((row) => row.scrollIntoView({ behavior: 'instant', block: 'end' }));
         await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 1 });
         await lastLink.focus();
         const [link, header] = [(await lastLink.boundingBox())!, (await licenses.getByRole('columnheader').first().boundingBox())!];
