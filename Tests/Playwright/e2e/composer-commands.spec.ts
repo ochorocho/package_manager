@@ -111,7 +111,8 @@ test.describe('Package Manager Composer commands', () => {
         expect(await table.locator('tbody tr').count()).toBeGreaterThan(5);
         await expectNoScrollbar(modal.locator('.pm-sticky-table'));
         await table.locator('tbody tr').last().scrollIntoViewIfNeeded();
-        await expect(table.getByRole('columnheader', { name: 'Released' })).toBeInViewport({ ratio: 0.95 });
+        // Not 1: the position of the sticky header is rounded to parts of a pixel.
+        await expect(table.getByRole('columnheader', { name: 'Released' })).toBeInViewport({ ratio: 0.99 });
         await less.click();
         await expect(table.locator('tbody tr')).toHaveCount(5);
 

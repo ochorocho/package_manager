@@ -142,8 +142,13 @@ export class BackendHelper {
     }
 
     async openPage(name: string): Promise<void> {
-        await this.pageButton(name).click();
-        await expect(this.pageButton(name)).toHaveAttribute('aria-current', 'page');
+        const button = this.pageButton(name);
+        await expect(button).toBeEnabled();
+        // A dialog can cover the button, such as the result of an operation.
+        if ((await button.getAttribute('aria-current')) !== 'page') {
+            await button.click();
+        }
+        await expect(button).toHaveAttribute('aria-current', 'page');
     }
 }
 
