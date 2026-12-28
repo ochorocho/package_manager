@@ -99,7 +99,8 @@ test.describe('Package Manager Composer commands', () => {
         await expect(modal.getByText('These requirements prevent this version:')).toBeVisible({ timeout: 60000 });
 
         await modal.getByRole('button', { name: 'Preview installation' }).click();
-        await expect(modal.locator('code')).toContainText('composer require b13/container:4.1.4', { timeout: 80000 });
+        // The details may still be closing, they have "code" elements as well.
+        await expect(modal.locator('code', { hasText: 'composer require b13/container:4.1.4' })).toBeVisible({ timeout: 80000 });
         await expect(modal.locator('tbody tr', { hasText: 'b13/container' })).toContainText('4.1.4');
         await modal.locator('button[name="cancel"]').click();
         await expect(modal).toBeHidden();
