@@ -4,28 +4,9 @@ import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
+import { mountAvailableVersions } from '@ochorocho/package-manager/modal/available-versions.js';
 import { mountPackageTools } from '@ochorocho/package-manager/modal/package-tools.js';
-import { formatDate } from '@ochorocho/package-manager/util/format.js';
 import { fetchPackageInfo } from '@ochorocho/package-manager/api/package-api.js';
-
-function renderCompatibility({ isCompatible }) {
-    if (isCompatible === true) {
-        return nothing;
-    }
-    return isCompatible === false
-        ? html`<span class="badge badge-warning ms-1">${labels.get('packageDetails.badge.notCompatible')}</span>`
-        : html`<span class="badge badge-default ms-1">${labels.get('packageDetails.badge.notChecked')}</span>`;
-}
-
-/**
- * Suffix of the label that explains the list
- */
-function versionsState(versions) {
-    if (versions.some(({ isCompatible }) => isCompatible === null)) {
-        return 'unknown';
-    }
-    return versions.some(({ isCompatible }) => isCompatible) ? 'hint' : 'none';
-}
 
 /**
  * Fetch the package metadata for `packageName` and open a modal with the
@@ -87,34 +68,7 @@ export async function showPackageDetails(packageName) {
 
             <div class="pm-package-tools"></div>
 
-            ${versions.length > 0 ? html`
-                <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('packageDetails.availableVersions')}</h2>
-                <p>${labels.get(`packageDetails.availableVersions.${versionsState(versions)}`)}</p>
-                <div class="pm-bordered pm-scroll-200" tabindex="0" role="region" aria-label="${labels.get('packageDetails.availableVersions')}">
-                    <table class="table table-sm table-striped mb-0">
-                        <thead>
-                            <tr>
-                                <th>${labels.get('packageDetails.column.version')}</th>
-                                <th>${labels.get('packageDetails.column.released')}</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            ${versions.map((vData) => html`
-                                <tr>
-                                    <td>
-                                        <code>${vData.version}</code>
-                                        ${info.versions && info.versions[0] === vData.version ? html`
-                                            <span class="badge badge-success ms-1">${labels.get('packageDetails.badge.installed')}</span>
-                                        ` : nothing}
-                                        ${renderCompatibility(vData)}
-                                    </td>
-                                    <td><small>${formatDate(vData.time)}</small></td>
-                                </tr>
-                            `)}
-                        </tbody>
-                    </table>
-                </div>
-            ` : nothing}
+            <div class="pm-available-versions"></div>
 
             ${info.requires && Object.keys(info.requires).length > 0 ? html`
                 <h2 class="h4 fw-bold mt-4 mb-2">${labels.get('packageDetails.dependencies')}</h2>
@@ -141,10 +95,17 @@ export async function showPackageDetails(packageName) {
             },
         ],
     });
-    modal.addEventListener('typo3-modal-shown', () => mountPackageTools({
-        modal,
-        mountPoint: modal.querySelector('.pm-package-tools'),
-        packageName,
-        versions: versions.filter(({ isCompatible }) => isCompatible !== false).map(({ version }) => version),
-    }), { once: true });
+    modal.addEventListener('typo3-modal-shown', () => {
+        mountAvailableVersions({
+            mountPoint: modal.querySelector('.pm-available-versions'),
+            versions,
+            installedVersion: info.versions?.[0],
+        });
+        mountPackageTools({
+            modal,
+            mountPoint: modal.querySelector('.pm-package-tools'),
+            packageName,
+            versions: versions.filter(({ isCompatible }) => isCompatible !== false).map(({ version }) => version),
+        });
+    }, { once: true });
 }

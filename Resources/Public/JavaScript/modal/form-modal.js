@@ -32,7 +32,8 @@ export function renderField({ id, label, type = 'text', value, hint = '', error 
  *
  * The body is rendered with lit's `render()` instead of a custom element:
  * TYPO3 mounts modals in the parent document, where the elements of this
- * module aren't registered.
+ * module aren't registered. `creationScope` creates icons and spinners there
+ * as well, those of this document stay empty.
  *
  * @param options.title       modal title
  * @param options.submit      { text, btnClass, name } of the submit button
@@ -85,7 +86,7 @@ export function openFormModal({
                 <div role="status">${sending && progress ? html`<typo3-backend-spinner size="small"></typo3-backend-spinner> ${progress}` : nothing}</div>
                 <button type="submit" hidden></button>
             </form>
-        `, mountPoint);
+        `, mountPoint, { creationScope: mountPoint.ownerDocument });
         const button = modal.querySelector(`button[name="${submit.name}"]`);
         if (button) {
             button.disabled = sending;

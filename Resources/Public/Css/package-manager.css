@@ -32,6 +32,11 @@
     --pm-sticky-top: var(--module-docheader-sticky-height);
 }
 
+.modal .pm-sticky-table {
+    /* The body of the modal has a padding, which counts for sticky elements. */
+    --pm-sticky-top: calc(-1 * var(--typo3-modal-padding));
+}
+
 .pm-sticky-table th {
     position: sticky;
     top: var(--pm-sticky-top);
@@ -111,11 +116,6 @@
 
 .pm-scroll-300 {
     max-height: 300px;
-    overflow-y: auto;
-}
-
-.pm-scroll-250 {
-    max-height: 250px;
     overflow-y: auto;
 }
 
