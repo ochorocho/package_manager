@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { expectNoScrollbar } from '../fixtures/layout';
 import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
@@ -134,7 +135,7 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
                     success: false,
                     command: 'composer remove a/b --dry-run',
                     output: '',
-                    errorOutput: `\x1b[32mFirst line\x1b[39m\n<b>Second</b> line\n${ALL_COLORS}\n\n\x1b[32mremove [--dev] [--dry-run]\x1b[39m\n`,
+                    errorOutput: `\x1b[32mFirst line\x1b[39m\n<b>Second</b> line\n${ALL_COLORS}\n${'long'.repeat(100)}\n${'\nmore'.repeat(50)}\n\n\x1b[32mremove [--dev] [--dry-run]\x1b[39m\n`,
                     parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
                 },
             },
@@ -154,7 +155,8 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
     await expect(output).toBeVisible();
     await expect(output).toHaveCSS('white-space', 'pre-wrap');
     await expect(output).toHaveCSS('font-family', /mono/i);
-    expect(await output.innerText()).toMatch(/^First line\n<b>Second<\/b> line\n(text background ?){8}$/);
+    expect(await output.innerText()).toMatch(/^First line\n<b>Second<\/b> line\n(text background ?){8}\n(long){100}\n+(\nmore){50}$/);
+    await expectNoScrollbar(output);
     await expect(output.getByText('First line')).toHaveCSS('color', 'rgb(126, 231, 135)');
     await expectNoViolations(page, ['typo3-backend-modal .modal-body']);
 });
