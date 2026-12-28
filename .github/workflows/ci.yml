@@ -37,6 +37,29 @@ jobs:
       - name: PHP-CS-Fixer (dry-run + diff)
         run: ddev exec composer ci:php:cs
 
+  php-lowest:
+    name: PHPUnit (PHP 8.2)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Use the lowest supported PHP version
+        run: |
+          echo 'php_version: "8.2"' > .ddev/config.php.yaml
+
+      - name: Setup and start DDEV
+        uses: ./.github/actions/setup-ddev
+
+      - name: Check that composer.json can be installed
+        # Build/ has its own composer.json, so nothing else covers this one.
+        run: ddev exec -d /var/www/html composer update --dry-run --no-interaction
+
+      - name: PHPUnit
+        run: ddev exec composer ci:php:unit
+
   playwright:
     name: Playwright E2E (${{ matrix.shard }}/2)
     runs-on: ubuntu-latest
