@@ -2,8 +2,14 @@ import { html, render, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import labels from '~labels/package_manager.module';
 import { formatDate } from '@ochorocho/package-manager/util/format.js';
+import { sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 
 const COLLAPSED_COUNT = 5;
+const COLUMNS = {
+    version: { value: ({ version }) => version, type: 'version' },
+    released: { value: ({ time }) => Date.parse(time), type: 'number' },
+};
 
 /**
  * Render the versions of a package into the details modal: the first ones, and
@@ -15,12 +21,21 @@ const COLLAPSED_COUNT = 5;
  */
 export function mountAvailableVersions({ mountPoint, versions, installedVersion }) {
     let isExpanded = false;
+    let sort = { key: 'version', direction: 'descending' };
+
+    const header = (column) => renderSortableHeader({
+        table: 'versions',
+        column,
+        label: labels.get(`packageDetails.column.${column}`),
+        sort,
+        onSort: (newSort) => { sort = newSort; update(); },
+    });
 
     const toggle = () => {
         isExpanded = !isExpanded;
         update();
         // Collapsed, the button moves up and could be out of view.
-        mountPoint.querySelector('button').scrollIntoView({ block: 'nearest' });
+        mountPoint.querySelector('button[name="toggle-versions"]').scrollIntoView({ block: 'nearest' });
     };
 
     const update = () => render(html`
@@ -30,12 +45,12 @@ export function mountAvailableVersions({ mountPoint, versions, installedVersion 
             <table class="table table-sm table-striped mb-0" id="pm-available-versions">
                 <thead>
                     <tr>
-                        <th>${labels.get('packageDetails.column.version')}</th>
-                        <th>${labels.get('packageDetails.column.released')}</th>
+                        ${header('version')}
+                        ${header('released')}
                     </tr>
                 </thead>
                 <tbody>
-                    ${(isExpanded ? versions : versions.slice(0, COLLAPSED_COUNT)).map((version) => html`
+                    ${sortRows(versions, sort, COLUMNS, ({ version }) => version).slice(0, isExpanded ? versions.length : COLLAPSED_COUNT).map((version) => html`
                         <tr>
                             <td>
                                 <code>${version.version}</code>

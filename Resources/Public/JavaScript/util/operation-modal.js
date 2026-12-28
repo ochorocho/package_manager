@@ -91,7 +91,7 @@ function mountOperations(mountPoint, operations) {
                     `)}
                 </tbody>
             </table>
-    `, mountPoint);
+    `, mountPoint, { creationScope: mountPoint.ownerDocument });
     update();
 }
 
