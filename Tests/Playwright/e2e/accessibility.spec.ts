@@ -129,7 +129,7 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
                     success: false,
                     command: 'composer remove a/b --dry-run',
                     output: '',
-                    errorOutput: 'raw',
+                    errorOutput: 'First line\nSecond line\n\nremove [--dev] [--dry-run]\n',
                     parsed: { operations: [], warnings: [], errors: ['The reason'], summary: '' },
                 },
             },
@@ -142,6 +142,15 @@ test('A failed dry run shows the reason and can not be confirmed', async ({ back
     await expect(modal.getByRole('alert')).toContainText('The reason');
     await expect(modal.locator('button[name="cancel"]')).toBeVisible();
     await expect(modal.locator('button[name="confirm"]')).toHaveCount(0);
+
+    const output = modal.getByRole('region', { name: 'Output' });
+    await expect(output).toBeHidden();
+    await modal.getByText('Show raw composer output').click();
+    await expect(output).toBeVisible();
+    await expect(output).toHaveCSS('white-space', 'pre-wrap');
+    await expect(output).toHaveCSS('font-family', /mono/i);
+    expect(await output.innerText()).toBe('First line\nSecond line');
+    await expectNoViolations(page, ['typo3-backend-modal .modal-body']);
 });
 
 test('A list that fails to load can be loaded again', async ({ backend, page }) => {

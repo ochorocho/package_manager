@@ -99,6 +99,7 @@ final class ComposerOutputParser
             preg_match_all('/^    - (.+)$/m', $output, $problems);
             $errors = [...$errors, ...array_map('trim', $problems[1])];
         }
+        array_push($errors, ...$this->parseUnmetPlatformRequirements($output));
         if (preg_match('/The "(--[\w-]+)" option does not exist/', $output, $match) === 1) {
             $errors[] = $this->labels->get('composer.error.unsupportedOption', $match[1]);
         }
@@ -110,6 +111,22 @@ final class ComposerOutputParser
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * Reasons why the PHP of the server does not fit. Composer breaks long lines
+     * of this message, so it is read as a whole.
+     *
+     * @return list<string>
+     */
+    private function parseUnmetPlatformRequirements(string $output): array
+    {
+        if (preg_match('/has requirements incompatible with your PHP version.*?:\s+- (.+?)\n\s*(?:\n|$)/s', $output, $match) !== 1) {
+            return [];
+        }
+        $reasons = explode(' - ', (string)preg_replace('/\s+/', ' ', trim($match[1])));
+
+        return [$this->labels->get('composer.error.platform'), ...$reasons];
     }
 
     /**

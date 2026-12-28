@@ -9,10 +9,18 @@ import { actionBadgeClass } from '@ochorocho/package-manager/util/format.js';
 const MAX_CHANGED_FILES = 5;
 
 /**
+ * Usage of the command, which Composer adds to an error: "require [--dev] [--dry-run] …"
+ */
+const USAGE_LINE = /^[a-z][a-z-]* \[-.*$/gm;
+
+/**
  * Composer writes most of its regular output to stderr, so both belong together.
  */
 export function joinOutput({ output, errorOutput }) {
-    return [errorOutput, output].filter(Boolean).join('\n').trim();
+    return [errorOutput, output].filter(Boolean).join('\n')
+        .replace(USAGE_LINE, '')
+        .replace(/[ \t]+$/gm, '')
+        .trim();
 }
 
 function renderCallout(severity, icon, title, body, role = nothing) {
@@ -128,14 +136,15 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
                     ${kind === 'update' && isUpToDate(kind, dryRunData) ? html`<p>${labels.get('operation.dryRun.update.hint')}</p>` : nothing}
                 `
                 : renderCallout('danger', 'actions-exclamation-circle', labels.get('operation.dryRun.failed'), html`
-                    ${errors.length > 0 ? renderList(errors) : html`<p>${summary}</p>`}
+                    <p class="mb-1">${errors[0] ?? summary}</p>
+                    ${errors.length > 1 ? renderList(errors.slice(1)) : nothing}
                     <p class="mt-2 mb-0">${labels.get('operation.dryRun.failed.hint')}</p>
                 `, 'alert')}
             ${warnings.length > 0
                 ? renderCallout('warning', 'actions-exclamation-triangle', labels.get('operation.dryRun.warnings'), renderList(warnings))
                 : nothing}
             ${dryRunData.command ? html`<p class="mb-2">${labels.get('operation.dryRun.command')}: <code class="pm-code-small">${dryRunData.command}</code></p>` : nothing}
-            <details class="mt-3" ?open=${!dryRunData.success && errors.length === 0}>
+            <details class="mt-3">
                 <summary>${labels.get('operation.dryRun.rawOutput')}</summary>
                 <div class="pm-output-block pm-scroll-250 mt-2" tabindex="0" role="region"
                     aria-label="${labels.get('operation.error.modal.output')}">${joinOutput(dryRunData) || labels.get('operation.dryRun.noOutput')}</div>

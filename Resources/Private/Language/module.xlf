@@ -277,6 +277,7 @@
             <trans-unit id="composer.summary.removing"><source>%s to remove</source></trans-unit>
             <trans-unit id="composer.error.packageNotFound"><source>Package "%s" was not found, or has no version that fits your project.</source></trans-unit>
             <trans-unit id="composer.error.conflict"><source>The package does not fit the packages that are already required:</source></trans-unit>
+            <trans-unit id="composer.error.platform"><source>The package does not fit the PHP version or PHP extensions of the server:</source></trans-unit>
             <trans-unit id="composer.error.authentication"><source>The repository requires credentials. Add them in the Repositories tab.</source></trans-unit>
             <trans-unit id="composer.error.network"><source>A download failed. Check the internet connection of the server and try again.</source></trans-unit>
             <trans-unit id="phpBinary.error.notAbsolute"><source>The configured PHP binary "%s" is not an absolute path. Correct it in Settings &gt; Extension Configuration &gt; package_manager &gt; phpBinary.</source></trans-unit>
