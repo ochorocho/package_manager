@@ -7,6 +7,7 @@ namespace Ochorocho\PackageManager\Tests\Unit\Service;
 use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageInformationService;
 use Ochorocho\PackageManager\Service\UpgradeReadinessService;
+use Ochorocho\PackageManager\Service\UpgradeWizardList;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use TYPO3\CMS\Core\Information\Typo3Version;
@@ -90,6 +91,21 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
         self::assertSame('^14.2', $this->createSubject(package: $package)->check()['packages'][0]['constraint']);
     }
 
+    #[Test]
+    public function commandAndWizardsAreOnlyGivenIfThereIsANextVersion(): void
+    {
+        $package = ['requires' => ['typo3/cms-core' => '^14 || ^15']];
+        $result = $this->createSubject(package: $package)->check();
+
+        self::assertSame(['typo3/cms-core:^15.0', 'a/b'], $result['upgrade']['packages']);
+        self::assertSame(['A wizard'], $result['wizards']);
+
+        $result = $this->createSubject(['v14.3.14'], package: $package)->check();
+
+        self::assertSame(['packages' => [], 'commands' => []], $result['upgrade']);
+        self::assertSame([], $result['wizards']);
+    }
+
     /**
      * @param list<string> $versions
      * @param array<string, string> $requires
@@ -113,9 +129,12 @@ final class UpgradeReadinessServiceTest extends UnitTestCase
             array_keys($releases),
             $releases
         ));
+        $packageInformation->method('getRequirements')->willReturn(['require' => ['typo3/cms-core', 'a/b'], 'require-dev' => []]);
+        $upgradeWizards = self::createStub(UpgradeWizardList::class);
+        $upgradeWizards->method('getOpenWizards')->willReturn(['A wizard']);
         $typo3Version = self::createStub(Typo3Version::class);
         $typo3Version->method('getMajorVersion')->willReturn(14);
 
-        return new UpgradeReadinessService($packageInformation, $packageDetails, $typo3Version);
+        return new UpgradeReadinessService($packageInformation, $packageDetails, $upgradeWizards, $typo3Version);
     }
 }

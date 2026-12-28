@@ -73,6 +73,12 @@
     overflow-wrap: anywhere;
 }
 
+/* All of the commands is visible, without a scrollbar. */
+.pm-upgrade-command {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
 /* Not behind the headers when it gets the focus. */
 .pm-sticky-table a {
     scroll-margin-block: calc(var(--pm-sticky-top) + 3.5rem) 1rem;
