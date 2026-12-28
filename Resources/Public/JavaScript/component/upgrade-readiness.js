@@ -1,11 +1,15 @@
 import { html, LitElement, nothing } from 'lit';
+import '@typo3/backend/copy-to-clipboard.js';
+import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { fetchUpgradeReadiness } from '@ochorocho/package-manager/api/composer-api.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
 import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
+import { previewOnly } from '@ochorocho/package-manager/util/operation-runner.js';
 import { renderError } from '@ochorocho/package-manager/util/view-states.js';
 
 const UPGRADE_GUIDE = 'https://docs.typo3.org/m/typo3/reference-coreapi/main/en-us/Administration/Upgrade/Major/Index.html';
@@ -22,7 +26,7 @@ const COLUMNS = {
  *
  * Lists on demand what prevents the next major version of TYPO3.
  */
-export class UpgradeReadiness extends LitElement {
+export class UpgradeReadiness extends BusyState(LitElement) {
     static properties = {
         readiness: { type: Object, state: true },
         loading: { type: Boolean, state: true },
@@ -70,6 +74,7 @@ export class UpgradeReadiness extends LitElement {
                 <div role="status">${this.renderStatus()}</div>
                 ${hasResult && this.readiness.packages.length > 0 ? this.renderTable(this.readiness.packages) : nothing}
                 ${hasResult ? html`
+                    ${this.renderCommands(this.readiness)}
                     <p class="mt-3 mb-0"><a href="${UPGRADE_GUIDE}" target="_blank" rel="noopener noreferrer">${labels.get('upgrade.guide')}</a></p>
                 ` : nothing}
             `,
@@ -86,7 +91,7 @@ export class UpgradeReadiness extends LitElement {
         if (this.readiness === null) {
             return nothing;
         }
-        const { major, version, isReleased, php, missingExtensions, packages } = this.readiness;
+        const { major, version, isReleased, php, missingExtensions, freeSpace, wizards, packages } = this.readiness;
         if (version === null) {
             return html`<p class="mb-0">${labels.get('upgrade.none', [major])}</p>`;
         }
@@ -99,6 +104,12 @@ export class UpgradeReadiness extends LitElement {
                 ${missingExtensions.length > 0 ? html`
                     <li>${this.renderResult(false)} ${labels.get('upgrade.extensions', [missingExtensions.join(', ')])}</li>
                 ` : nothing}
+                ${freeSpace !== null ? html`
+                    <li>${this.renderResult(freeSpace.isMet)} ${labels.get('upgrade.space', [freeSpace.megabytes])}</li>
+                ` : nothing}
+                <li>${this.renderResult(wizards.length === 0)}
+                    ${labels.get(wizards.length === 0 ? 'upgrade.wizards.none' : 'upgrade.wizards')}
+                    ${wizards.length > 0 ? html`<ul>${wizards.map((title) => html`<li>${title}</li>`)}</ul>` : nothing}</li>
                 <li>${this.renderResult(ready === packages.length)}
                     ${labels.get('upgrade.packages', [ready, packages.length, major])}</li>
             </ul>
@@ -109,12 +120,28 @@ export class UpgradeReadiness extends LitElement {
         return html`<span class="badge ${isMet ? 'badge-success' : 'badge-warning'}">${labels.get(isMet ? 'upgrade.met' : 'upgrade.open')}</span>`;
     }
 
+    renderCommands({ major, upgrade }) {
+        const commands = upgrade.commands.join('\n');
+        return html`
+            <h3 class="h4 mt-3">${labels.get('upgrade.command')}</h3>
+            <p>${labels.get('upgrade.command.hint')}</p>
+            <pre class="pm-upgrade-command">${commands}</pre>
+            <typo3-copy-to-clipboard class="btn btn-default btn-sm" text="${commands}">
+                <typo3-backend-icon identifier="actions-clipboard" size="small"></typo3-backend-icon> ${labels.get('upgrade.command.copy')}
+            </typo3-copy-to-clipboard>
+            <button type="button" class="btn btn-default btn-sm" name="upgrade-preview" ?disabled=${this.busy}
+                @click=${() => previewOnly('require', upgrade.packages, `TYPO3 ${major}`)}>
+                <typo3-backend-icon identifier="actions-eye" size="small"></typo3-backend-icon> ${labels.get('upgrade.preview')}
+            </button>
+        `;
+    }
+
     renderTable(packages) {
         const header = (column, label) => renderSortableHeader({
             table: 'upgrade', column, label, sort: this.sort, onSort: (sort) => { this.sort = sort; },
         });
         return html`
-            <div class="table-fit mb-0">
+            <div class="pm-sticky-table mb-0">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>

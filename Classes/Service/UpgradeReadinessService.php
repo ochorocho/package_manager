@@ -8,6 +8,7 @@ use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
 use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
+use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\CMS\Core\Information\Typo3Version;
 
 /**
@@ -18,10 +19,13 @@ use TYPO3\CMS\Core\Information\Typo3Version;
 class UpgradeReadinessService
 {
     private const CORE = 'typo3/cms-core';
+    // A copy of the packages and the cache of Composer
+    private const REQUIRED_SPACE = 500 * 1024 * 1024;
 
     public function __construct(
         private readonly PackageInformationService $packageInformation,
         private readonly PackageDetailsService $packageDetails,
+        private readonly UpgradeWizardList $upgradeWizards,
         private readonly Typo3Version $typo3Version,
     ) {}
 
@@ -32,8 +36,12 @@ class UpgradeReadinessService
      *     isReleased: bool,
      *     php: array{version: string, constraint: string, isMet: bool},
      *     missingExtensions: list<string>,
-     *     packages: list<Package>
-     * } "version" is null if there is no next major version, not even in development
+     *     freeSpace: array{megabytes: int, isMet: bool}|null,
+     *     wizards: list<string>,
+     *     packages: list<Package>,
+     *     upgrade: array{packages: list<string>, commands: list<string>}
+     * } "version" is null if there is no next major version, not even in development.
+     *   "freeSpace" is null if it is not known.
      * @throws ComposerCommandFailedException
      */
     public function check(): array
@@ -43,6 +51,12 @@ class UpgradeReadinessService
         $version = $this->findVersion($versions, $major);
         $requirements = $version === null ? [] : (array)($this->packageInformation->getAvailablePackage(self::CORE, $version)['requires'] ?? []);
         $php = (string)($requirements['php'] ?? '*');
+        $installed = $this->packageInformation->getInstalledPackages();
+        $corePackages = array_filter($installed, static fn(array $package): bool => $package['type'] === 'typo3-cms-framework');
+        $packages = $version === null ? [] : $this->checkPackages($version, $installed, $corePackages);
+        $command = $version === null
+            ? null
+            : UpgradeCommand::create($version, $this->packageInformation->getRequirements(), array_keys($corePackages), $packages);
 
         return [
             'major' => $major,
@@ -50,7 +64,10 @@ class UpgradeReadinessService
             'isReleased' => $version !== null && VersionParser::parseStability($version) === 'stable',
             'php' => ['version' => PHP_VERSION, 'constraint' => $php, 'isMet' => VersionConstraint::allows($php, PHP_VERSION)],
             'missingExtensions' => $this->getMissingExtensions($requirements),
-            'packages' => $version === null ? [] : $this->checkPackages($version),
+            'freeSpace' => $this->getFreeSpace(),
+            'wizards' => $version === null ? [] : $this->upgradeWizards->getOpenWizards(),
+            'packages' => $packages,
+            'upgrade' => ['packages' => $command->packages ?? [], 'commands' => $command->commands ?? []],
         ];
     }
 
@@ -65,6 +82,17 @@ class UpgradeReadinessService
         $releases = array_filter($candidates, static fn(string $version): bool => VersionParser::parseStability($version) === 'stable');
 
         return Semver::rsort($releases !== [] ? $releases : $candidates)[0] ?? null;
+    }
+
+    /**
+     * @return array{megabytes: int, isMet: bool}|null
+     */
+    private function getFreeSpace(): ?array
+    {
+        // The function can be disabled.
+        $bytes = function_exists('disk_free_space') ? @disk_free_space(Environment::getProjectPath()) : false;
+
+        return $bytes === false ? null : ['megabytes' => (int)($bytes / 1024 / 1024), 'isMet' => $bytes >= self::REQUIRED_SPACE];
     }
 
     /**
@@ -84,14 +112,12 @@ class UpgradeReadinessService
     /**
      * All packages that need TYPO3, without TYPO3 itself
      *
+     * @param array<string, array<string, mixed>> $installed
+     * @param array<string, array<string, mixed>> $corePackages
      * @return list<Package>
      */
-    private function checkPackages(string $version): array
+    private function checkPackages(string $version, array $installed, array $corePackages): array
     {
-        $installed = $this->packageInformation->getInstalledPackages();
-        $isCore = static fn(array $package): bool => $package['type'] === 'typo3-cms-framework';
-        $corePackages = array_filter($installed, $isCore);
-
         $packages = [];
         foreach (array_diff_key($installed, $corePackages) as $name => $package) {
             $requirements = array_intersect_key($package['requires'], $corePackages);

@@ -78,6 +78,21 @@ class PackageInformationService
     }
 
     /**
+     * Names of the packages in composer.json
+     *
+     * @return array{require: list<string>, require-dev: list<string>}
+     */
+    public function getRequirements(): array
+    {
+        $composerJson = JsonFile::inProject('composer.json')->read();
+
+        return [
+            'require' => array_map(strval(...), array_keys((array)($composerJson['require'] ?? []))),
+            'require-dev' => array_map(strval(...), array_keys((array)($composerJson['require-dev'] ?? []))),
+        ];
+    }
+
+    /**
      * Get all installed TYPO3 packages (extensions + framework modules).
      *
      * @return array<string, array<string, mixed>>

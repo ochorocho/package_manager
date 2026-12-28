@@ -504,6 +504,13 @@
             <trans-unit id="upgrade.php.met"><source>PHP %s fits (%s).</source></trans-unit>
             <trans-unit id="upgrade.php.failed"><source>PHP %s does not fit, TYPO3 needs %s.</source></trans-unit>
             <trans-unit id="upgrade.extensions"><source>Missing PHP extensions: %s</source></trans-unit>
+            <trans-unit id="upgrade.space"><source>%s MB of free disk space.</source></trans-unit>
+            <trans-unit id="upgrade.wizards"><source>Upgrade wizards of the current version that have to run first, see "Upgrade" in the system modules:</source></trans-unit>
+            <trans-unit id="upgrade.wizards.none"><source>All upgrade wizards of the current version are done.</source></trans-unit>
+            <trans-unit id="upgrade.command"><source>Upgrade on the command line</source></trans-unit>
+            <trans-unit id="upgrade.command.hint"><source>Create a backup of the files and the database first, and do not upgrade the production system directly. Local packages have to be adjusted before.</source></trans-unit>
+            <trans-unit id="upgrade.command.copy"><source>Copy command</source></trans-unit>
+            <trans-unit id="upgrade.preview"><source>Preview changes</source></trans-unit>
             <trans-unit id="upgrade.packages"><source>%s of %s packages that need TYPO3 allow version %s.</source></trans-unit>
             <trans-unit id="upgrade.met"><source>OK</source></trans-unit>
             <trans-unit id="upgrade.open"><source>To do</source></trans-unit>

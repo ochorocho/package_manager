@@ -56,7 +56,7 @@ function renderOperations(summary) {
     return html`
         <h2 class="h4 fw-bold mb-2">${labels.get('operation.dryRun.changes')}</h2>
         <p class="mb-2">${summary}</p>
-        <div class="table-fit mb-3 pm-operations"></div>
+        <div class="pm-sticky-table mb-3 pm-operations"></div>
     `;
 }
 
@@ -182,11 +182,13 @@ function renderDryRunPreview(kind, dryRunData, dependents) {
  * once the user chooses. Closing it in any other way counts as 'cancel', and
  * a failed dry run can't be confirmed. The caller handles what to do on
  * confirm (typically call the operation again with `dryRun: false`).
+ *
+ * @param isPreviewOnly show the changes without a way to confirm them
  */
-export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel, displayName }) {
+export function showDryRunModal({ kind, dryRunData, dependents = [], actionLabel, displayName, isPreviewOnly = false }) {
     return new Promise((resolve) => {
         let choice = 'cancel';
-        const canConfirm = dryRunData.success && !isUpToDate(kind, dryRunData);
+        const canConfirm = !isPreviewOnly && dryRunData.success && !isUpToDate(kind, dryRunData);
         const buttons = [{
             text: labels.get(canConfirm ? 'modal.button.cancel' : 'operation.modal.close'),
             btnClass: 'btn-default',

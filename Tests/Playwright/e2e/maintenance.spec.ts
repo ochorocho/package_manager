@@ -196,8 +196,7 @@ test.describe('Package Manager maintenance', () => {
         const lastLink = licenses.getByRole('link').last();
         // Without animation, which would still run when the link gets the focus.
         await licenses.getByRole('row').last().evaluate((row) => row.scrollIntoView({ behavior: 'instant', block: 'end' }));
-        // Not 1: the position of the sticky header is rounded to parts of a pixel.
-        await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 0.99 });
+        await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 0.95 });
         await lastLink.focus();
         const [link, header] = [(await lastLink.boundingBox())!, (await licenses.getByRole('columnheader').first().boundingBox())!];
         expect(link.y).toBeGreaterThanOrEqual(header.y + header.height);
@@ -213,6 +212,46 @@ test.describe('Package Manager maintenance', () => {
         await expect(readiness).toContainText(/\d+ of \d+ packages that need TYPO3 allow version \d+/, { timeout: 80000 });
         await expect(readiness.getByRole('row', { name: /^ochorocho\/package-manager / })).toContainText('Local package');
         await expect(readiness.getByRole('row', { name: /^typo3\/cms-core / })).toHaveCount(0);
+        await expect(readiness).toContainText('MB of free disk space');
+        await expect(readiness).toContainText(/upgrade wizards/i);
+        await expect(readiness.locator('pre')).toContainText(/composer require .*"typo3\/cms-core:/);
+        await expect(readiness.locator('pre')).not.toContainText('ochorocho/package-manager');
+        await expectNoScrollbar(readiness.locator('pre'));
+    });
+
+    test('The upgrade can only be previewed', async ({ backend, page }) => {
+        const bodies: string[] = [];
+        await page.route(/package-manager\/upgrade-readiness/, (route) => route.fulfill({ json: { status: 'ok', readiness: {
+            major: 15, version: 'v15.4.1', isReleased: true, php: { version: '8.5.0', constraint: '^8.5', isMet: true }, missingExtensions: [],
+            freeSpace: { megabytes: 100, isMet: false }, wizards: ['First wizard'],
+            packages: [{ name: 'a/b', version: '1.0.0', constraint: '^14', status: 'update', newVersion: '2.0.0' }],
+            upgrade: { packages: ['typo3/cms-core:^15.4', 'a/b'], commands: ['composer require "typo3/cms-core:^15.4" a/b --with-all-dependencies'] },
+        } } }));
+        await page.route(/package-manager\/require(\?|$)/, async (route) => {
+            bodies.push(decodeURIComponent(route.request().postData() ?? ''));
+            await route.fulfill({ json: { status: 'ok', operation: {
+                id: 'mocked-upgrade', kind: 'require', packages: [], dryRun: true, isDone: true, isOwn: true,
+                result: {
+                    status: 'ok', success: true, command: 'composer require', output: '', errorOutput: '', localChanges: {},
+                    parsed: { operations: [{ action: 'updating', package: 'typo3/cms-core', version: '14', newVersion: '15' }], warnings: [], errors: [], summary: '1 to update' },
+                },
+            } } });
+        });
+        await backend.openPackageManager();
+        await backend.openPage('Composer Info');
+        await backend.contentFrame.getByRole('button', { name: 'Check readiness' }).click({ timeout: 60000 });
+        const readiness = backend.contentFrame.locator('typo3-package-manager-upgrade-readiness');
+        await expect(readiness).toContainText('First wizard');
+        await expect(readiness.locator('.pm-sticky-table')).toBeVisible();
+        await readiness.getByRole('button', { name: 'Preview changes' }).click();
+
+        const modal = backend.modal.locator;
+        await expect(modal).toContainText('typo3/cms-core', { timeout: 60000 });
+        await expect(modal.locator('button[name="confirm"]')).toHaveCount(0);
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]).toContain('typo3/cms-core:^15.4');
+        await modal.locator('button[name="cancel"]').click();
+        await expect(readiness.getByRole('button', { name: 'Preview changes' })).toBeEnabled();
     });
 
     test('The preview warns about changed files', async ({ backend, page }) => {

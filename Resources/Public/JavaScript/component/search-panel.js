@@ -480,7 +480,7 @@ export class SearchPanel extends BusyState(LitElement) {
             ${this.sort !== null && this.isLimited ? html`
                 <div class="card-body"><p class="mb-0">${labels.get('search.sort.limited')}</p></div>
             ` : nothing}
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

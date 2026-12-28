@@ -261,7 +261,7 @@ export class InstalledList extends BusyState(LitElement) {
             table: 'installed', column, label, sort: this.sort, onSort: (sort) => { this.sort = sort; },
         });
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

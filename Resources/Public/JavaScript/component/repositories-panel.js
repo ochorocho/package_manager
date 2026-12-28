@@ -175,7 +175,7 @@ export class RepositoriesPanel extends BusyState(LitElement) {
             originalLabel: labels.get('repositories.sort.original'),
         });
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
@@ -239,7 +239,7 @@ export class RepositoriesPanel extends BusyState(LitElement) {
             table: 'auth', column, label: labels.get(`auth.column.${column}`), sort: this.authSort, onSort: (sort) => { this.authSort = sort; },
         });
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

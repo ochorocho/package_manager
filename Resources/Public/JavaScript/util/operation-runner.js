@@ -143,6 +143,23 @@ export async function runOperation(kind, packages, { displayName = describePacka
 }
 
 /**
+ * Show what a command would change, without a way to run it.
+ */
+export async function previewOnly(kind, packages, displayName) {
+    if (isBusy()) {
+        return;
+    }
+    setBusy(true);
+    try {
+        await previewOperation(kind, packages, { packages }, displayName, true);
+    } catch (error) {
+        await showFailure(error, labels.get(`action.${kind}`));
+    } finally {
+        setBusy(false);
+    }
+}
+
+/**
  * @returns the parameter that confirms the operation, null if the user cancels
  */
 async function confirmOperation(kind, displayName) {
@@ -155,7 +172,7 @@ async function confirmOperation(kind, displayName) {
  *
  * @returns the parameter that confirms the operation, null if the user cancels
  */
-async function previewOperation(kind, packages, parameters, displayName) {
+async function previewOperation(kind, packages, parameters, displayName, isPreviewOnly = false) {
     const preview = await startOperation(kind, { ...parameters, dryRun: true });
     const [dryRunData, dependents] = await Promise.all([
         waitForResult(preview, displayName),
@@ -166,7 +183,7 @@ async function previewOperation(kind, packages, parameters, displayName) {
     }
 
     setBusy(true);
-    const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel: labels.get(`action.${kind}`), displayName });
+    const choice = await showDryRunModal({ kind, dryRunData, dependents, actionLabel: labels.get(`action.${kind}`), displayName, isPreviewOnly });
     return choice === 'confirm' ? { previewId: preview.id } : null;
 }
 
