@@ -88,7 +88,6 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                     <typo3-package-manager-licenses></typo3-package-manager-licenses>
                 ` : nothing}
                 ${this.renderProtectedPackagesCard(info.protectedPackages || [])}
-                ${this.renderDryRunCallout()}
             </div>
         `;
     }
@@ -281,24 +280,6 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                 </div>
             `,
         });
-    }
-
-    renderDryRunCallout() {
-        return html`
-            <div class="callout callout-warning">
-                <div class="callout-icon">
-                    <span class="icon-emphasized">
-                        <typo3-backend-icon identifier="actions-exclamation-triangle" size="small"></typo3-backend-icon>
-                    </span>
-                </div>
-                <div class="callout-content">
-                    <div class="callout-title">${labels.get('composerInfo.callout.title')}</div>
-                    <div class="callout-body">
-                        <p>${labels.get('composerInfo.callout.body')}</p>
-                    </div>
-                </div>
-            </div>
-        `;
     }
 }
 

@@ -199,7 +199,7 @@ export function showConfirmModal({ kind, actionLabel, displayName }) {
         let choice = 'cancel';
         const modal = Modal.advanced({
             title: labels.get('operation.confirm.title', [actionLabel, displayName]),
-            content: html`<p>${labels.get(`operation.confirm.${kind}`)}</p>`,
+            content: html`<p>${labels.get(`operation.confirm.${kind}`)}</p><p class="mb-0">${labels.get('operation.confirm.noPreview')}</p>`,
             size: Modal.sizes.small,
             severity: SeverityEnum.warning,
             buttons: [
