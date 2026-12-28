@@ -45,7 +45,7 @@ export function renderSortableHeader({ table, column, label, sort, onSort, origi
             <div class="dropdown">
                 <button type="button" class="dropdown-toggle dropdown-toggle-link" popovertarget="${id}">
                     ${label}
-                    <span class="text-primary">
+                    <span class="pm-sort-direction text-primary">
                         <typo3-backend-icon size="small"
                             identifier="${DIRECTIONS.find(({ direction }) => direction === current)?.icon ?? 'empty-empty'}"></typo3-backend-icon>
                     </span>

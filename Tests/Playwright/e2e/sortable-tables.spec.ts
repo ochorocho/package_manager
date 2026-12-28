@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { expectNoScrollbar } from '../fixtures/layout';
 import { test, expect, BackendHelper } from '../fixtures/setup-fixtures';
 
 /**
@@ -176,6 +177,13 @@ test('Repositories and credentials are sorted', async ({ backend, page }) => {
     await expect(credentials.locator('tbody tr td:first-child')).toHaveText(['a.example.org', 'b.example.org']);
     await sortBy(credentials, 'Host', 'Sort descending');
     await expect(credentials.locator('tbody tr td:first-child')).toHaveText(['b.example.org', 'a.example.org']);
+
+    // Whatever the sorted column is, the table fits into a narrow window.
+    await page.setViewportSize({ width: 420, height: 800 });
+    for (const column of ['Type', 'Status', 'Host']) {
+        await sortBy(credentials, column, 'Sort ascending');
+        await expectNoScrollbar(credentials.locator('.pm-sticky-table'));
+    }
 });
 
 test('The preview lists removals first and can be sorted', async ({ backend, page }) => {
