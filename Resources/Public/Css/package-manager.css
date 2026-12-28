@@ -78,7 +78,14 @@
 }
 
 .pm-filter {
+    flex: 1 1 12rem;
     max-width: 20rem;
+}
+
+.pm-update-options:popover-open {
+    display: grid;
+    gap: 0.5rem;
+    padding: 0.75rem;
 }
 
 .pm-tree-row {

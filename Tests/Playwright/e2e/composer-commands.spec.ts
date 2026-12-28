@@ -36,7 +36,9 @@ test.describe('Package Manager Composer commands', () => {
     test('All packages can be updated to patch versions only', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
+        await frame.getByRole('button', { name: 'Options' }).click();
         await frame.getByLabel('Only patch versions').check();
+        await expect(frame.getByRole('button', { name: 'Options (1 active)' })).toBeVisible();
         await frame.getByRole('button', { name: 'Update all' }).click();
 
         const modal = backend.modal.locator;
@@ -59,7 +61,7 @@ test.describe('Package Manager Composer commands', () => {
         }));
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await expect(frame.locator('button[name="update-selected"]')).toBeDisabled();
+        await expect(frame.locator('button[name="update-selected"]')).toHaveCount(0);
         await frame.getByLabel('Select typo3/cms-core for the update').check();
         await frame.getByLabel('Select typo3/cms-backend for the update').check();
         await frame.getByRole('button', { name: 'Update selected (2)' }).click();
