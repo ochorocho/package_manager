@@ -46,7 +46,7 @@ async function mockSearch(page: Page, options: { failAll?: () => boolean; isLimi
 async function search(backend: BackendHelper): Promise<Locator> {
     await backend.openPackageManager();
     const frame = backend.contentFrame;
-    await frame.getByRole('tab', { name: 'Search Registry' }).click();
+    await backend.openPage('Search Registry');
     await frame.getByRole('searchbox', { name: 'Search packages' }).fill('vendor');
     const panel = frame.locator('typo3-package-manager-search-panel');
     await expect(firstCells(panel).nth(1)).toHaveText('vendor/p20');
@@ -68,15 +68,21 @@ test('The search is sorted across all pages', async ({ backend, page }) => {
     await panel.getByRole('button', { name: 'Next' }).click();
     await expect(firstCells(panel)).toHaveText(['vendor/p15', 'vendor/p16', 'vendor/p17', 'vendor/p18', 'vendor/p19', 'vendor/p20']);
 
+    // "Refresh" keeps the order and the page.
+    await panel.getByRole('button', { name: 'Refresh' }).click();
+    await expect.poll(() => requests).toEqual(['1', 'all', 'all']);
+    await expect(panel.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+    await expect(firstCells(panel).first()).toHaveText('vendor/p15');
+
     await sortBy(panel, 'Source', 'Sort ascending');
     await expect(firstCells(panel).first()).toHaveText('vendor/p10b');
     await expect(panel.getByRole('columnheader', { name: 'Package' })).not.toHaveAttribute('aria-sort');
-    expect(requests).toEqual(['1', 'all']);
+    expect(requests).toEqual(['1', 'all', 'all']);
 
     await sortBy(panel, 'Source', 'Sort by relevance');
     await expect(firstCells(panel).nth(1)).toHaveText('vendor/p20');
     await expect(panel).not.toContainText('Only the most relevant 300');
-    await expect.poll(() => requests).toEqual(['1', 'all', '1']);
+    await expect.poll(() => requests).toEqual(['1', 'all', 'all', '1']);
 });
 
 test('The search keeps its order if not all results can be loaded', async ({ backend, page }) => {
@@ -157,7 +163,7 @@ test('Repositories and credentials are sorted', async ({ backend, page }) => {
         body: JSON.stringify({ status: 'ok', credentialStatus: route.request().postData()?.includes('b.example.org') ? 'invalid' : 'valid' }),
     }));
     await backend.openPackageManager();
-    await backend.contentFrame.getByRole('tab', { name: 'Repositories' }).click();
+    await backend.openPage('Repositories');
     const repositories = backend.contentFrame.locator('.card', { hasText: 'Configured Repositories' });
     await expect(firstCells(repositories)).toHaveText(['zebra', 'apple']);
 

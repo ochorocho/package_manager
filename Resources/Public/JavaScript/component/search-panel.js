@@ -11,6 +11,7 @@ import {
     fetchSuggestions,
     searchPackages,
 } from '@ochorocho/package-manager/api/package-api.js';
+import { clearCache } from '@ochorocho/package-manager/api/composer-api.js';
 import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
 import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { EVENTS, SEARCH_DEBOUNCE_MS } from '@ochorocho/package-manager/util/constants.js';
@@ -18,6 +19,7 @@ import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { sortRows } from '@ochorocho/package-manager/util/sort.js';
 import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
+import { renderRefreshButton } from '@ochorocho/package-manager/util/refresh-button.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 const MAX_VISIBLE_PAGES = 5;
@@ -146,6 +148,24 @@ export class SearchPanel extends BusyState(LitElement) {
         }
     }
 
+    /**
+     * Ask the repositories again, their answers are cached.
+     */
+    async refresh() {
+        this.loading = true;
+        this.error = null;
+        try {
+            await clearCache('search');
+        } catch (error) {
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
+            this.loading = false;
+            return;
+        }
+        this._outdatedRequest = null;
+        await this.goToPage(this.page, { reload: true });
+    }
+
     async performSearch(page = 1) {
         if (this.query.length < 2) {
             return;
@@ -239,11 +259,11 @@ export class SearchPanel extends BusyState(LitElement) {
         }
     }
 
-    goToPage(page, { reload = false } = {}) {
+    async goToPage(page, { reload = false } = {}) {
         if (this.sort === null) {
-            this.performSearch(page);
+            await this.performSearch(page);
         } else if (reload) {
-            this.performSort(this.sort, page);
+            await this.performSort(this.sort, page);
         } else {
             this.page = page;
         }
@@ -513,7 +533,7 @@ export class SearchPanel extends BusyState(LitElement) {
     }
 
     renderResultsCard(content, subtitle = '') {
-        return renderCard({ icon: 'actions-search', title: labels.get('search.results.title'), subtitle, content });
+        return renderCard({ icon: 'actions-search', title: labels.get('search.results.title'), subtitle, actions: renderRefreshButton({ disabled: this.busy || this.loading, onClick: () => this.refresh() }), content });
     }
 
     renderRow(pkg) {

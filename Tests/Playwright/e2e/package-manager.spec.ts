@@ -12,22 +12,16 @@ test.describe('Package Manager module', () => {
         await backend.openPackageManager();
     });
 
-    test('Module loads and shows all tabs', async ({ backend }) => {
+    test('Module loads and shows all pages', async ({ backend }) => {
         const pm = backend.contentFrame.locator('typo3-package-manager');
         await expect(pm).toBeVisible();
 
-        for (const name of [
-            /Installed Packages/i,
-            /Search Registry/i,
-            /Composer Info/i,
-            /Dependency Tree/i,
-            /Repositories/i,
-        ]) {
-            await expect(backend.contentFrame.getByRole('tab', { name })).toBeVisible();
+        for (const name of ['Installed Packages', 'Search Registry', 'Composer Info', 'Dependency Tree', 'Repositories']) {
+            await expect(backend.pageButton(name)).toBeVisible();
         }
     });
 
-    test('Installed tab paints quickly and lists at least one package', async ({ backend }) => {
+    test('Installed Packages paints quickly and lists at least one package', async ({ backend }) => {
         // The installed list is now served from `vendor/composer/installed.json`
         // only. The slow `composer outdated` check has moved to a separate
         // background request so the card + first row should be on screen
@@ -43,7 +37,7 @@ test.describe('Package Manager module', () => {
     });
 
     test('Search input enforces minimum length hint', async ({ backend }) => {
-        await backend.contentFrame.getByRole('tab', { name: /Search Registry/i }).click();
+        await backend.openPage('Search Registry');
 
         const searchInput = backend.contentFrame.getByRole('searchbox', { name: 'Search packages' });
         await expect(searchInput).toBeVisible();
@@ -59,8 +53,8 @@ test.describe('Package Manager module', () => {
         await expect(hint).toBeHidden();
     });
 
-    test('Composer Info tab renders diagnostics cards', async ({ backend }) => {
-        await backend.contentFrame.getByRole('tab', { name: /Composer Info/i }).click();
+    test('Composer Info renders diagnostics cards', async ({ backend }) => {
+        await backend.openPage('Composer Info');
 
         // Composer Info hits the local composer process — slow on a cold cache.
         await expect(
@@ -72,8 +66,8 @@ test.describe('Package Manager module', () => {
         ).toBeVisible();
     });
 
-    test('Composer Info tab shows the PHP CLI binary', async ({ backend }) => {
-        await backend.contentFrame.getByRole('tab', { name: /Composer Info/i }).click();
+    test('Composer Info shows the PHP CLI binary', async ({ backend }) => {
+        await backend.openPage('Composer Info');
 
         const card = backend.contentFrame.locator('.card', { hasText: 'PHP Version (CLI)' });
         await expect(card).toBeVisible({ timeout: 60000 });
@@ -81,8 +75,8 @@ test.describe('Package Manager module', () => {
         await expect(card.locator('dt:has-text("PHP CLI Path") + dd code')).toHaveText(/php/);
     });
 
-    test('Composer Info tab lists protected packages', async ({ backend }) => {
-        await backend.contentFrame.getByRole('tab', { name: /Composer Info/i }).click();
+    test('Composer Info lists protected packages', async ({ backend }) => {
+        await backend.openPage('Composer Info');
 
         await expect(
             backend.contentFrame.locator('.card-title', { hasText: /Protected Packages/i })
@@ -92,27 +86,49 @@ test.describe('Package Manager module', () => {
         ).toBeVisible({ timeout: 30000 });
     });
 
-    test('Refresh button loads the lists again', async ({ backend, page }) => {
-        const refresh = backend.contentFrame.getByRole('button', { name: /Refresh/i });
-        await expect(refresh).toBeVisible();
-        const listResponse = page.waitForResponse(/package-manager\/installed/);
-        await refresh.click();
+    test('A page loads its data again', async ({ backend, page }) => {
+        const requests: string[] = [];
+        page.on('request', (request) => requests.push(request.url().replace(/^.*package-manager\/([\w-]+).*$/, '$1')));
+        await backend.openPage('Repositories');
+        const refresh = backend.contentFrame.getByRole('button', { name: 'Refresh' });
+        await expect(refresh).toBeEnabled();
+        requests.length = 0;
 
+        const listResponse = page.waitForResponse(/ajax\/package-manager\/repositories/);
+        await refresh.click();
         await listResponse;
-        await expect(page.locator('body')).toContainText('Packages refreshed');
+        await expect(refresh).toBeEnabled();
+        // Not the other pages, although one of them was opened before.
+        expect(requests).not.toContain('installed');
+        expect(requests).not.toContain('clear-cache');
     });
 
-    test('Tab switching toggles the active state', async ({ backend }) => {
-        const installed = backend.contentFrame.getByRole('tab', { name: /Installed Packages/i });
-        const composer = backend.contentFrame.getByRole('tab', { name: /Composer Info/i });
+    test('Check for updates loads the list again', async ({ backend, page }) => {
+        const check = backend.contentFrame.getByRole('button', { name: 'Check for updates' });
+        await expect(check).toBeEnabled({ timeout: 60000 });
+        const listResponse = page.waitForResponse(/ajax\/package-manager\/installed/);
+        await check.click();
+        await listResponse;
+        await expect(backend.contentFrame.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
+    });
 
+    test('The button of the active page is marked', async ({ backend }) => {
+        const installed = backend.pageButton('Installed Packages');
         await expect(installed).toHaveClass(/active/);
-        await composer.click();
-        await expect(composer).toHaveClass(/active/);
+
+        await backend.openPage('Composer Info');
         await expect(installed).not.toHaveClass(/active/);
+        await expect(installed).not.toHaveAttribute('aria-current');
+        await expect(backend.contentFrame.getByRole('region', { name: 'Composer Info' })).toBeVisible();
+        await expect(backend.contentFrame.getByRole('region', { name: 'Installed Packages' })).toBeHidden();
+    });
 
-        await installed.click();
-        await expect(installed).toHaveClass(/active/);
-        await expect(composer).not.toHaveClass(/active/);
+    test('All pages can be opened in a narrow window', async ({ backend, page }) => {
+        await page.setViewportSize({ width: 420, height: 800 });
+        await backend.openPage('Repositories');
+        await expect(backend.pageButton('Repositories')).toBeInViewport({ ratio: 1 });
+        await backend.openPage('Installed Packages');
+        await expect(backend.pageButton('Installed Packages')).toBeInViewport({ ratio: 1 });
+        await page.screenshot({ path: 'test-results/shots/n3.png' });
     });
 });

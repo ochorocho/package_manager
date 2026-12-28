@@ -40,7 +40,10 @@ export async function fetchDependencyTree() {
     return response.resolve();
 }
 
-export async function clearCaches() {
-    const response = await new AjaxRequest(url('clear_cache')).post({});
+/**
+ * @param page "search" or "composer", the others have no cache of their own
+ */
+export async function clearCache(page) {
+    const response = await new AjaxRequest(url('clear_cache')).post({ page });
     return response.resolve();
 }

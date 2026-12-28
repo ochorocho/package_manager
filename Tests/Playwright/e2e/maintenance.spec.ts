@@ -9,7 +9,7 @@ test.describe('Package Manager maintenance', () => {
     test('Restoring packages is previewed and stops if nothing is missing', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Restore packages' }).click({ timeout: 60000 });
 
         const modal = backend.modal.locator;
@@ -22,7 +22,7 @@ test.describe('Package Manager maintenance', () => {
     test('The autoloader is rebuilt after a confirmation', async ({ backend, page }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         const button = frame.getByRole('button', { name: 'Rebuild autoloader' });
         await button.click({ timeout: 60000 });
         await expect(backend.modal.locator).toContainText('Packages stay unchanged');
@@ -51,7 +51,7 @@ test.describe('Package Manager maintenance', () => {
         }));
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Clear Composer cache' }).click({ timeout: 60000 });
         await backend.modal.locator.locator('button[name="confirm"]').click();
 
@@ -61,7 +61,7 @@ test.describe('Package Manager maintenance', () => {
     test('The diagnosis lists its findings', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Run diagnosis' }).click({ timeout: 60000 });
 
         const diagnosis = frame.locator('typo3-package-manager-composer-diagnosis');
@@ -82,7 +82,7 @@ test.describe('Package Manager maintenance', () => {
             await route.fulfill({ response, json: data });
         });
         await backend.openPackageManager();
-        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
 
         await expect(backend.contentFrame.locator('typo3-package-manager-composer-info'))
             .toContainText('ext-nope is missing, vendor/package requires *', { timeout: 60000 });
@@ -102,7 +102,7 @@ test.describe('Package Manager maintenance', () => {
         });
         const panel = backend.contentFrame.locator('typo3-package-manager-composer-info');
         await backend.openPackageManager();
-        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
 
         await expect(panel.getByRole('alert')).toContainText('Broken by the test');
         await panel.getByRole('button', { name: 'Try again' }).click();
@@ -129,7 +129,7 @@ test.describe('Package Manager maintenance', () => {
         });
         await backend.openPackageManager();
         const panel = backend.contentFrame.locator('typo3-package-manager-composer-info');
-        await backend.contentFrame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await panel.getByRole('button', { name: 'Download Composer' }).click({ timeout: 60000 });
         await expect(backend.modal.locator).toContainText(path);
         expect(isDownloaded).toBe(false);
@@ -158,7 +158,7 @@ test.describe('Package Manager maintenance', () => {
         });
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await backend.openPage('Search Registry');
         await frame.getByLabel('Install for development only').check();
         await frame.getByRole('searchbox', { name: 'Search packages' }).fill('numbered-pagination');
         await frame.getByRole('button', { name: 'Install georgringer/numbered-pagination' }).click({ timeout: 60000 });
@@ -170,7 +170,7 @@ test.describe('Package Manager maintenance', () => {
     test('Raising the minimum versions is previewed', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Raise minimum versions' }).click({ timeout: 60000 });
 
         const modal = backend.modal.locator;
@@ -183,7 +183,7 @@ test.describe('Package Manager maintenance', () => {
     test('Licenses and funding links are listed', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Show licenses' }).click({ timeout: 60000 });
 
         const licenses = frame.locator('typo3-package-manager-licenses');
@@ -206,7 +206,7 @@ test.describe('Package Manager maintenance', () => {
     test('The readiness for the next TYPO3 version is checked', async ({ backend }) => {
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Composer Info' }).click();
+        await backend.openPage('Composer Info');
         await frame.getByRole('button', { name: 'Check readiness' }).click({ timeout: 60000 });
 
         const readiness = frame.locator('typo3-package-manager-upgrade-readiness');
@@ -287,7 +287,7 @@ test.describe('Package Manager maintenance', () => {
         }));
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await backend.openPage('Search Registry');
         await frame.getByRole('searchbox', { name: 'Search packages' }).fill('vendor');
 
         const panel = frame.locator('typo3-package-manager-search-panel');
@@ -310,7 +310,7 @@ test.describe('Package Manager maintenance', () => {
         }));
         await backend.openPackageManager();
         const frame = backend.contentFrame;
-        await frame.getByRole('tab', { name: 'Search Registry' }).click();
+        await backend.openPage('Search Registry');
         await frame.getByRole('searchbox', { name: 'Search packages' }).fill('news');
 
         const panel = frame.locator('typo3-package-manager-search-panel');

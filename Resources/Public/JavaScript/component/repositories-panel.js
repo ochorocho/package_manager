@@ -10,6 +10,8 @@ import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
 import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { renderRefreshButton } from '@ochorocho/package-manager/util/refresh-button.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 import {
     openAddRepositoryModal,
@@ -34,13 +36,13 @@ const authKey = ({ type, host }) => `${type}|${host}`;
 /**
  * `<typo3-package-manager-repositories>`
  *
- * Renders the entire Repositories tab — both the configured Composer
+ * Renders the entire Repositories page — both the configured Composer
  * repositories and the project's auth.json credentials. Both lists share
  * a single AJAX endpoint (`package_manager_repositories`), so they live
  * in one component. The status of credentials is loaded for each entry on its
  * own, so a slow server does not block the list.
  */
-export class RepositoriesPanel extends LitElement {
+export class RepositoriesPanel extends BusyState(LitElement) {
     static properties = {
         repositories: { type: Array, state: true },
         auth: { type: Array, state: true },
@@ -100,6 +102,11 @@ export class RepositoriesPanel extends LitElement {
         }
     }
 
+    async handleRefresh() {
+        this.authStatus = {};
+        await this.refresh();
+    }
+
     async checkAuth(entry) {
         const key = authKey(entry);
         const setStatus = (status) => { this.authStatus = { ...this.authStatus, [key]: status }; };
@@ -145,6 +152,7 @@ export class RepositoriesPanel extends LitElement {
             title: labels.get('repositories.title'),
             subtitle: formatCount('repositories.subtitle', this.repositories.length),
             actions: html`
+                ${renderRefreshButton({ disabled: this.busy || this.loading, onClick: () => this.handleRefresh() })}
                 <button type="button" class="btn btn-primary btn-sm"
                     @click=${() => openAddRepositoryModal(() => this.refresh())}>
                     <typo3-backend-icon identifier="actions-plus" size="small"></typo3-backend-icon>

@@ -2,7 +2,7 @@ import { html, LitElement, nothing } from 'lit';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
-import { downloadComposer, fetchComposerChecks, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
+import { clearCache, downloadComposer, fetchComposerChecks, fetchComposerInfo } from '@ochorocho/package-manager/api/composer-api.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import '@ochorocho/package-manager/component/composer-diagnosis.js';
@@ -14,6 +14,7 @@ import { formatAge, formatDate } from '@ochorocho/package-manager/util/format.js
 import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
 import { runOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 import { openFormModal } from '@ochorocho/package-manager/modal/form-modal.js';
+import { renderRefreshButton } from '@ochorocho/package-manager/util/refresh-button.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -22,7 +23,7 @@ import { renderError, renderLoading } from '@ochorocho/package-manager/util/view
  * Panel showing composer binary info, diagnostics, maintenance actions, the
  * platform package list and the protected-packages list. Loads its own data on
  * connect — the shell only has to drop this element into the DOM when
- * the user activates the Composer Info tab. `checks` needs Composer and
+ * the user opens the page Composer Info. `checks` needs Composer and
  * follows later.
  */
 export class ComposerInfoPanel extends BusyState(LitElement) {
@@ -31,6 +32,7 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
         checks: { type: Object, state: true },
         error: { type: String, state: true },
         checksError: { type: String, state: true },
+        refreshing: { type: Boolean, state: true },
     };
 
     constructor() {
@@ -39,6 +41,7 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
         this.checks = null;
         this.error = null;
         this.checksError = null;
+        this.refreshing = false;
         this._onOperationCompleted = () => this.refresh();
     }
 
@@ -68,6 +71,22 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
         }
         if (this.info.binaryInfo) {
             await this.refreshChecks();
+        }
+    }
+
+    /**
+     * PHP and Composer may have changed on the server, what is known about them is cached.
+     */
+    async handleRefresh() {
+        this.refreshing = true;
+        try {
+            await clearCache('composer');
+            await this.refresh();
+        } catch (error) {
+            console.error(error);
+            this.error = await resolveErrorMessage(error);
+        } finally {
+            this.refreshing = false;
         }
     }
 
@@ -129,6 +148,7 @@ export class ComposerInfoPanel extends BusyState(LitElement) {
                 ${renderCard({
                     icon: 'actions-package',
                     title: labels.get('composerInfo.binary.title'),
+                    actions: renderRefreshButton({ disabled: this.busy || this.refreshing, onClick: () => this.handleRefresh() }),
                     body: html`
                         <dl class="row mb-0">
                             <dt class="col-sm-5">${labels.get('composerInfo.binary.status')}</dt>

@@ -19,7 +19,7 @@ test.describe('Package Manager dry-run flow', () => {
      * Search for the package and press its Install button.
      */
     async function startInstall(backend: BackendHelper, page: Page, packageName: string): Promise<Locator> {
-        await backend.contentFrame.getByRole('tab', { name: /Search Registry/i }).click();
+        await backend.openPage('Search Registry');
 
         const searchInput = backend.contentFrame.getByRole('searchbox', { name: 'Search packages' });
         await expect(searchInput).toBeVisible();

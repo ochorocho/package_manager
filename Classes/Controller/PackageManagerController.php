@@ -12,12 +12,24 @@ use TYPO3\CMS\Backend\Attribute\AsController;
 use TYPO3\CMS\Backend\Template\Components\ComponentFactory;
 use TYPO3\CMS\Backend\Template\ModuleTemplateFactory;
 use TYPO3\CMS\Core\Imaging\IconFactory;
+use TYPO3\CMS\Core\Imaging\IconSize;
 use TYPO3\CMS\Core\Localization\LanguageServiceFactory;
 use TYPO3\CMS\Core\Page\PageRenderer;
 
 #[AsController]
 readonly class PackageManagerController
 {
+    /**
+     * Icons of the pages, the names are the ones of PAGE_IDS in constants.js
+     */
+    private const PAGES = [
+        'installed' => 'actions-folder',
+        'search' => 'actions-search',
+        'composer' => 'actions-package',
+        'dependencies' => 'actions-pagetree-mount',
+        'repositories' => 'actions-database',
+    ];
+
     public function __construct(
         private ModuleTemplateFactory $moduleTemplateFactory,
         private PageRenderer $pageRenderer,
@@ -38,17 +50,18 @@ readonly class PackageManagerController
         $this->pageRenderer->addCssFile('EXT:package_manager/Resources/Public/Css/package-manager.css');
 
         $docHeader = $view->getDocHeaderComponent();
-        // The refresh button reloads the lists and clears their caches as well.
+        // Each page has its own button to load its data again.
         $docHeader->disableAutomaticReloadButton();
-        $docHeader->getButtonBar()->addButton(
-            $this->componentFactory->createGenericButton()
-                ->setLabel($this->labels->get('shell.refresh'))
-                ->setTitle($this->labels->get('shell.refresh.title'))
-                ->setShowLabelText(true)
-                ->setIcon($this->iconFactory->getIcon('actions-synchronize'))
-                // An empty value would remove the attribute.
-                ->setAttributes(['data-package-manager-refresh' => 'true'])
-        );
+        foreach (self::PAGES as $page => $icon) {
+            $docHeader->getButtonBar()->addButton(
+                $this->componentFactory->createGenericButton()
+                    ->setLabel($this->labels->get('page.' . $page))
+                    ->setShowLabelText(true)
+                    ->setIcon($this->iconFactory->getIcon($icon, IconSize::SMALL))
+                    // Enabled by package-manager.js, a click before would be lost.
+                    ->setAttributes(['data-package-manager-page' => $page, 'disabled' => 'disabled'])
+            );
+        }
 
         $view->assignMultiple([
             'phpBinary' => $this->phpBinaryProvider->get(),
