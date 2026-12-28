@@ -17,6 +17,7 @@ use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageInformationService;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
 use Ochorocho\PackageManager\Service\PackagistService;
+use Ochorocho\PackageManager\Service\UpgradeReadinessService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use TYPO3\CMS\Backend\Attribute\AsController;
@@ -34,6 +35,7 @@ class PackageController
         private readonly PackageProtectionService $protectionService,
         private readonly DependencyService $dependencyService,
         private readonly LicenseService $licenseService,
+        private readonly UpgradeReadinessService $upgradeReadinessService,
         private readonly JsonResponder $json,
         private readonly Labels $labels,
     ) {}
@@ -246,5 +248,13 @@ class PackageController
             )->toArray(),
             $packages
         ));
+    }
+
+    /**
+     * What prevents the next major version of TYPO3
+     */
+    public function getUpgradeReadiness(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->json->run(fn(): array => ['readiness' => $this->upgradeReadinessService->check()]);
     }
 }

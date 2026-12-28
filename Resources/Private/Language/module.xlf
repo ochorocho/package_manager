@@ -449,6 +449,34 @@
             <trans-unit id="licenses.or"><source>or</source></trans-unit>
             <trans-unit id="licenses.column.license"><source>License</source></trans-unit>
             <trans-unit id="licenses.column.funding"><source>Funding</source></trans-unit>
+
+            <!-- Readiness for the next major version -->
+            <trans-unit id="upgrade.title"><source>Next TYPO3 version</source></trans-unit>
+            <trans-unit id="upgrade.description"><source>Checks whether this project is ready for the next major version. Changes nothing.</source></trans-unit>
+            <trans-unit id="upgrade.button"><source>Check readiness</source></trans-unit>
+            <trans-unit id="upgrade.loading"><source>Checking the packages…</source></trans-unit>
+            <trans-unit id="upgrade.error"><source>The readiness could not be checked</source></trans-unit>
+            <trans-unit id="upgrade.none"><source>There is no TYPO3 %s yet.</source></trans-unit>
+            <trans-unit id="upgrade.released"><source>Checked for TYPO3 %s, version %s.</source></trans-unit>
+            <trans-unit id="upgrade.unreleased"><source>TYPO3 %s is not released yet. Checked for the development version %s, so the result can change.</source></trans-unit>
+            <trans-unit id="upgrade.php.met"><source>PHP %s fits (%s).</source></trans-unit>
+            <trans-unit id="upgrade.php.failed"><source>PHP %s does not fit, TYPO3 needs %s.</source></trans-unit>
+            <trans-unit id="upgrade.extensions"><source>Missing PHP extensions: %s</source></trans-unit>
+            <trans-unit id="upgrade.packages"><source>%s of %s packages that need TYPO3 allow version %s.</source></trans-unit>
+            <trans-unit id="upgrade.met"><source>OK</source></trans-unit>
+            <trans-unit id="upgrade.open"><source>To do</source></trans-unit>
+            <trans-unit id="upgrade.guide"><source>Official guide: upgrade to a major version</source></trans-unit>
+            <trans-unit id="upgrade.column.constraint"><source>Allowed TYPO3 versions</source></trans-unit>
+            <trans-unit id="upgrade.column.result"><source>Result</source></trans-unit>
+            <trans-unit id="upgrade.status.ready"><source>Ready</source></trans-unit>
+            <trans-unit id="upgrade.status.update"><source>Update available</source></trans-unit>
+            <trans-unit id="upgrade.status.update.hint"><source>Version %s allows it.</source></trans-unit>
+            <trans-unit id="upgrade.status.local"><source>Local package</source></trans-unit>
+            <trans-unit id="upgrade.status.local.hint"><source>Adjust the package and the TYPO3 version in its composer.json.</source></trans-unit>
+            <trans-unit id="upgrade.status.blocked"><source>Not ready</source></trans-unit>
+            <trans-unit id="upgrade.status.blocked.hint"><source>None of its latest releases allows it yet.</source></trans-unit>
+            <trans-unit id="upgrade.status.unknown"><source>Unknown</source></trans-unit>
+            <trans-unit id="upgrade.status.unknown.hint"><source>The installed version does not allow it. The requirements of newer versions are not known.</source></trans-unit>
         </body>
     </file>
 </xliff>

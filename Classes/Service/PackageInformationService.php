@@ -67,6 +67,8 @@ class PackageInformationService
                 'version' => $package['version'] ?? '',
                 'description' => $package['description'] ?? '',
                 'type' => $package['type'] ?? '',
+                'requires' => $package['require'] ?? [],
+                'isLocal' => ($package['dist']['type'] ?? '') === 'path',
                 'isFromPackagist' => str_starts_with((string)($package['notification-url'] ?? ''), 'https://packagist.org/'),
             ];
         }
@@ -104,18 +106,21 @@ class PackageInformationService
     }
 
     /**
-     * Details and all versions of a package, also if it is not installed.
+     * Details and all versions of a package, also if it is not installed. The
+     * details are those of the latest version, unless another one is given.
      * Composer asks the repositories in their order and stops at the first with the package.
      *
      * @return array<mixed>
      * @throws ComposerCommandFailedException
      */
-    public function getAvailablePackage(string $packageName): array
+    public function getAvailablePackage(string $packageName, ?string $version = null): array
     {
+        $arguments = $version === null ? [$packageName] : [$packageName, $version];
+
         return $this->getCached(
-            'available_' . md5($packageName),
+            'available_' . md5(implode(' ', $arguments)),
             false,
-            fn(): array => $this->composer->runJson(['show', '--all', $packageName])
+            fn(): array => $this->composer->runJson(['show', '--all', ...$arguments])
         );
     }
 

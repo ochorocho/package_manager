@@ -13,6 +13,7 @@ use Ochorocho\PackageManager\Service\LicenseService;
 use Ochorocho\PackageManager\Service\PackageDetailsService;
 use Ochorocho\PackageManager\Service\PackageInformationService;
 use Ochorocho\PackageManager\Service\PackageProtectionService;
+use Ochorocho\PackageManager\Service\UpgradeReadinessService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -63,6 +64,7 @@ final class PackageControllerTest extends UnitTestCase
             new PackageProtectionService(self::createStub(ExtensionConfiguration::class)),
             self::createStub(DependencyService::class),
             self::createStub(LicenseService::class),
+            self::createStub(UpgradeReadinessService::class),
             new JsonResponder(new EnglishLabels()),
             new EnglishLabels(),
         );

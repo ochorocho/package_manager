@@ -78,6 +78,7 @@ nothing is sent there.
 | Raise minimum versions | *Composer Info*     | `composer bump`           |
 | Run diagnosis          | *Composer Info*     | `composer diagnose`       |
 | Show licenses          | *Composer Info*     | `composer licenses`, `composer fund` |
+| Check readiness        | *Composer Info*     | none, compares the requirements of the installed packages with the next major version of TYPO3 |
 | Update Composer        | *Composer Info* (only if the module downloaded Composer) | `composer self-update` |
 | Reinstall package      | Details of a package | `composer reinstall`     |
 
