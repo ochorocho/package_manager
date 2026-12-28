@@ -6,6 +6,7 @@ namespace Ochorocho\PackageManager\Service;
 
 use Composer\Semver\Semver;
 use Composer\Semver\VersionParser;
+use Ochorocho\PackageManager\Dto\VersionConstraint;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use TYPO3\CMS\Core\Information\Typo3Version;
 
@@ -47,7 +48,7 @@ class UpgradeReadinessService
             'major' => $major,
             'version' => $version,
             'isReleased' => $version !== null && VersionParser::parseStability($version) === 'stable',
-            'php' => ['version' => PHP_VERSION, 'constraint' => $php, 'isMet' => $this->allows($php, PHP_VERSION)],
+            'php' => ['version' => PHP_VERSION, 'constraint' => $php, 'isMet' => VersionConstraint::allows($php, PHP_VERSION)],
             'missingExtensions' => $this->getMissingExtensions($requirements),
             'packages' => $version === null ? [] : $this->checkPackages($version),
         ];
@@ -97,7 +98,7 @@ class UpgradeReadinessService
             if ($requirements === []) {
                 continue;
             }
-            $blocking = array_filter($requirements, fn(string $constraint): bool => !$this->allows($constraint, $version));
+            $blocking = array_filter($requirements, static fn(string $constraint): bool => !VersionConstraint::allows($constraint, $version));
             $isLocal = $package['isLocal'] === true;
             $newVersion = $blocking !== [] && !$isLocal ? $this->findUpdate($name, $version) : null;
             $packages[] = [
@@ -131,20 +132,11 @@ class UpgradeReadinessService
                 continue;
             }
             $isKnown = true;
-            if ($this->allows($release['typo3'], $version)) {
+            if (VersionConstraint::allows($release['typo3'], $version)) {
                 return $release['version'];
             }
         }
 
         return $isKnown ? '' : null;
-    }
-
-    private function allows(string $constraint, string $version): bool
-    {
-        try {
-            return Semver::satisfies($version, $constraint);
-        } catch (\UnexpectedValueException) {
-            return false;
-        }
     }
 }

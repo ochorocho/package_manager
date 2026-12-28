@@ -145,7 +145,7 @@ class PackageController
 
         return $this->json->run(function () use ($packageName): array {
             $info = $this->packageInformation->getPackageInfo($packageName);
-            $info['availableVersions'] = $this->packageDetailsService->getVersions($packageName);
+            $info['availableVersions'] = $this->packageDetailsService->getCompatibleVersions($packageName);
 
             return ['info' => $info];
         });

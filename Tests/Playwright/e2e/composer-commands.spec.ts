@@ -93,6 +93,12 @@ test.describe('Package Manager Composer commands', () => {
         const modal = backend.modal.locator;
         await expect(modal.getByText(/Your project/).first()).toBeVisible({ timeout: 60000 });
 
+        // Neither versions for older nor for newer TYPO3 versions are offered.
+        const versions = modal.getByRole('row').getByText(/^\d+\.\d+\.\d+$/);
+        await expect(versions.filter({ hasText: '4.1.4' })).toHaveCount(1);
+        await expect(versions.filter({ hasText: /^[12]\./ })).toHaveCount(0);
+        await expect(modal.locator('#pm-versions option[value^="2."]')).toHaveCount(0);
+
         await modal.getByRole('button', { name: 'Check', exact: true }).click();
         await expect(modal.locator('#pm-version-error')).toBeVisible();
 
