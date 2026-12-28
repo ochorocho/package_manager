@@ -154,7 +154,7 @@ export class RepositoriesPanel extends BusyState(LitElement) {
 
     renderRepositoryTable() {
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
@@ -206,7 +206,7 @@ export class RepositoriesPanel extends BusyState(LitElement) {
 
     renderAuthTable() {
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

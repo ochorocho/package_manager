@@ -48,7 +48,7 @@ function renderOperations(operations, summary) {
     return html`
         <h2 class="h4 fw-bold mb-2">${labels.get('operation.dryRun.changes')}</h2>
         <p class="mb-2">${summary}</p>
-        <div class="table-fit mb-3">
+        <div class="pm-sticky-table mb-3">
             <table class="table table-sm table-striped mb-0">
                 <thead>
                     <tr>
