@@ -7,6 +7,7 @@ import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import {
+    fetchOutdatedPackages,
     fetchSuggestions,
     searchPackages,
 } from '@ochorocho/package-manager/api/package-api.js';
@@ -25,7 +26,8 @@ const SESSION_KEY = 'package-manager.search';
  *
  * Owns the cross-source package search: a debounced query input, paginated
  * Packagist results merged with results from any configured local
- * repositories, and per-row Install/Update buttons. Refetches the current
+ * repositories, and per-row Install/Update buttons. The updates are loaded
+ * after the results, as Composer may need some time to find them. Refetches the current
  * page after any operation completes so installed-state badges stay
  * accurate.
  */
@@ -36,6 +38,7 @@ export class SearchPanel extends BusyState(LitElement) {
         localResults: { type: Array, state: true },
         sources: { type: Array, state: true },
         failures: { type: Array, state: true },
+        outdated: { type: Object, state: true },
         total: { type: Number, state: true },
         page: { type: Number, state: true },
         totalPages: { type: Number, state: true },
@@ -52,6 +55,7 @@ export class SearchPanel extends BusyState(LitElement) {
         this.localResults = [];
         this.sources = [];
         this.failures = [];
+        this.outdated = {};
         this.total = 0;
         this.page = 1;
         this.totalPages = 0;
@@ -61,7 +65,10 @@ export class SearchPanel extends BusyState(LitElement) {
         this.dev = false;
         this._requestId = 0;
         this._debounceHandle = null;
+        this._outdatedRequest = null;
         this._onOperationCompleted = (event) => {
+            this._outdatedRequest = null;
+            this.outdated = {};
             if (event.detail?.success && this.query.length >= 2) {
                 this.performSearch(this.page);
             }
@@ -141,6 +148,9 @@ export class SearchPanel extends BusyState(LitElement) {
             this.failures = data.failures;
             this.total = data.total;
             this.totalPages = data.totalPages;
+            if ([...this.localResults, ...this.packagistResults].some((pkg) => pkg.isInstalled)) {
+                this.loadOutdated();
+            }
         } catch (error) {
             console.error(error);
             const message = await resolveErrorMessage(error);
@@ -150,6 +160,25 @@ export class SearchPanel extends BusyState(LitElement) {
         } finally {
             if (requestId === this._requestId) {
                 this.loading = false;
+            }
+        }
+    }
+
+    /**
+     * Without this information no update is offered, the search still works.
+     */
+    async loadOutdated() {
+        const request = this._outdatedRequest ??= fetchOutdatedPackages();
+        try {
+            const { outdated } = await request;
+            if (request === this._outdatedRequest) {
+                this.outdated = outdated;
+            }
+        } catch (error) {
+            console.error('Failed to check for updates:', error);
+            if (request === this._outdatedRequest) {
+                this._outdatedRequest = null;
+                this.outdated = {};
             }
         }
     }
@@ -383,14 +412,7 @@ export class SearchPanel extends BusyState(LitElement) {
                 <td><span class="badge badge-default">${pkg._source}</span></td>
                 <td class="col-control">
                     <div class="btn-group" role="group">
-                        ${pkg.isInstalled ? html`
-                            <button type="button" class="btn btn-default"
-                                title="${labels.get('action.update.of', [pkg.name])}"
-                                aria-label="${labels.get('action.update.of', [pkg.name])}"
-                                @click=${() => this.handleUpdate(pkg.name)} ?disabled=${disabled}>
-                                <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
-                            </button>
-                        ` : html`
+                        ${pkg.isInstalled ? this.renderUpdateButton(pkg.name) : html`
                             <button type="button" class="btn btn-primary"
                                 aria-label="${labels.get('action.require.of', [pkg.name])}"
                                 @click=${() => this.handleInstall(pkg.name, pkg._source === 'packagist.org')} ?disabled=${disabled}>
@@ -401,6 +423,21 @@ export class SearchPanel extends BusyState(LitElement) {
                     </div>
                 </td>
             </tr>
+        `;
+    }
+
+    renderUpdateButton(packageName) {
+        const version = this.outdated[packageName]?.installable;
+        if (!version) {
+            return nothing;
+        }
+        return html`
+            <button type="button" class="btn btn-default"
+                aria-label="${labels.get('search.action.update.of', [version, packageName])}"
+                @click=${() => this.handleUpdate(packageName)} ?disabled=${this.busy}>
+                <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
+                ${labels.get('search.action.update', [version])}
+            </button>
         `;
     }
 

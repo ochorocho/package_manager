@@ -7,12 +7,18 @@ namespace Ochorocho\PackageManager\Service;
 use Ochorocho\PackageManager\Dto\WebLink;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\File\JsonFile;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use TYPO3\CMS\Core\Cache\Frontend\FrontendInterface;
 use TYPO3\CMS\Core\Core\Environment;
 
 /**
  * Reads the installed packages, their updates and problems
+ *
+ * "latest" can be outside of the version constraints of the project, "installable"
+ * is the version that an update installs, null if there is none.
+ *
+ * @phpstan-type OutdatedPackage array{current: string, latest: string, latestStatus: string, installable: string|null}
  */
 class PackageInformationService
 {
@@ -28,6 +34,9 @@ class PackageInformationService
         #[Autowire(service: 'cache.package_manager')]
         private readonly FrontendInterface $cache,
         private readonly ComposerRunner $composer,
+        private readonly ComposerService $composerService,
+        private readonly ComposerOutputParser $outputParser,
+        private readonly LoggerInterface $logger,
     ) {}
 
     /**
@@ -119,12 +128,12 @@ class PackageInformationService
      * after an explicit mutation.
      *
      * @throws ComposerCommandFailedException
-     * @return array<string, array{current: string, latest: string, latestStatus: string}>
+     * @return array<string, OutdatedPackage>
      */
     public function getOutdatedPackagesCached(bool $force = false): array
     {
-        /** @var array<string, array{current: string, latest: string, latestStatus: string}> $outdated */
-        $outdated = $this->getCached('outdated', $force, $this->getOutdatedPackages(...));
+        /** @var array<string, OutdatedPackage> $outdated */
+        $outdated = $this->getCached('outdated_packages', $force, $this->getOutdatedPackages(...));
         return $outdated;
     }
 
@@ -134,7 +143,7 @@ class PackageInformationService
      * cache frontend).
      *
      * @throws ComposerCommandFailedException
-     * @return array<string, array{current: string, latest: string, latestStatus: string}>
+     * @return array<string, OutdatedPackage>
      */
     public function getOutdatedPackages(): array
     {
@@ -154,10 +163,41 @@ class PackageInformationService
                 'current' => $package['version'] ?? '',
                 'latest' => $package['latest'] ?? '',
                 'latestStatus' => $package['latest-status'] ?? '',
+                'installable' => null,
             ];
         }
 
+        if ($outdated !== []) {
+            foreach ($this->getInstallableUpdates() as $name => $version) {
+                if (isset($outdated[$name])) {
+                    $outdated[$name]['installable'] = $version;
+                }
+            }
+        }
+
         return $outdated;
+    }
+
+    /**
+     * Only Composer knows which updates fit all constraints, so ask for a preview.
+     *
+     * @return array<string, string> Package name => version
+     */
+    private function getInstallableUpdates(): array
+    {
+        $result = $this->composerService->updatePackages([]);
+        if (!$result->success) {
+            $this->logger->warning('The installable updates are unknown: {output}', ['output' => $result->errorOutput]);
+            return [];
+        }
+
+        $versions = [];
+        foreach ($this->outputParser->parse($result->output, $result->errorOutput)['operations'] as $operation) {
+            if ($operation['action'] === 'updating' && isset($operation['newVersion'])) {
+                $versions[$operation['package']] = $operation['newVersion'];
+            }
+        }
+        return $versions;
     }
 
     /**
