@@ -132,6 +132,20 @@ test.describe('Package Manager module', () => {
         await expect(backend.pageMenu).toHaveAccessibleName('Page');
     });
 
+    test('The menu works with outdated labels in the browser cache', async ({ backend, page }) => {
+        // Browsers keep them for a year, and their address only changes with the installed packages.
+        let isOutdated = false;
+        await page.route(/language\/domain\/.*package_manager\.module/, async (route) => {
+            const response = await route.fetch();
+            const labels = await response.text();
+            isOutdated = labels.includes('page.menu');
+            await route.fulfill({ response, body: labels.replaceAll('page.menu', 'page.unknown') });
+        });
+        await page.reload();
+        await backend.openPage('Repositories');
+        expect(isOutdated).toBe(true);
+    });
+
     test('All pages can be opened in a narrow window', async ({ backend, page }) => {
         await page.setViewportSize({ width: 420, height: 800 });
         await backend.openPage('Repositories');

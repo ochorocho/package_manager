@@ -74,6 +74,8 @@ export class PackageManager extends LitElement {
         this.openedPages = new Set([this.activePage]);
         this.pageItems = [...document.querySelectorAll('[data-package-manager-page]')];
         this.pageToggle = this.pageItems[0].closest('.btn-group').querySelector('.dropdown-toggle');
+        // The texts of the server, the labels in the browser cache can be older.
+        this.pageMenuLabel = this.pageToggle.textContent.trim();
         this._onPageClick = (event) => {
             this.selectPage(event.currentTarget.dataset.packageManagerPage);
             // The menu closes, and the focus would be lost with it.
@@ -114,7 +116,7 @@ export class PackageManager extends LitElement {
             status.replaceWith(createStatusIcon(isActive));
             if (isActive) {
                 item.setAttribute('aria-current', 'page');
-                this.pageToggle.replaceChildren(icon.cloneNode(true), ' ', createHiddenText(`${labels.get('page.menu')}:`), ` ${labels.get(`page.${this.activePage}`)}`);
+                this.pageToggle.replaceChildren(icon.cloneNode(true), ' ', createHiddenText(`${this.pageMenuLabel}:`), ` ${item.textContent.trim()}`);
             } else {
                 item.removeAttribute('aria-current');
             }
