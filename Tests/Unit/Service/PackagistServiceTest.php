@@ -37,6 +37,62 @@ final class PackagistServiceTest extends UnitTestCase
         self::assertCount(1, $requestFactory->requests);
     }
 
+    #[Test]
+    public function pagesThatPackagistDoesNotReturnAreNotOffered(): void
+    {
+        $requestFactory = new RecordingRequestFactory([self::SEARCH_URL => $this->json(['results' => [['name' => 'a/b']], 'total' => 4440])]);
+
+        $result = $this->createSubject($requestFactory)->search('news', 2);
+
+        self::assertSame([4440, 20, true], [$result['total'], $result['totalPages'], $result['isLimited']]);
+    }
+
+    #[Test]
+    public function allResultsAreLoadedOnceAndCached(): void
+    {
+        $requestFactory = new RecordingRequestFactory([
+            self::allUrl(1) => $this->json(['results' => [['name' => 'a/a'], ['name' => 'a/b']], 'total' => 120]),
+            // The order can change between two requests.
+            self::allUrl(2) => $this->json(['results' => [['name' => 'a/b'], ['name' => 'a/c']], 'total' => 120]),
+        ]);
+        $subject = $this->createSubject($requestFactory);
+
+        $result = $subject->searchAll('news', 'typo3-cms-extension');
+
+        self::assertSame(['a/a', 'a/b', 'a/c'], array_column($result['packages'], 'name'));
+        self::assertFalse($result['isLimited']);
+        self::assertEquals($result, $subject->searchAll('news', 'typo3-cms-extension'));
+        self::assertCount(2, $requestFactory->requests);
+    }
+
+    #[Test]
+    public function noMoreThanThreePagesAreRequestedForAllResults(): void
+    {
+        $page = $this->json(['results' => [['name' => 'a/a']], 'total' => 4440]);
+        $requestFactory = new RecordingRequestFactory([self::allUrl(1) => $page, self::allUrl(2) => $page, self::allUrl(3) => $page]);
+
+        self::assertTrue($this->createSubject($requestFactory)->searchAll('news', 'typo3-cms-extension')['isLimited']);
+        self::assertCount(3, $requestFactory->requests);
+    }
+
+    #[Test]
+    public function allResultsFailIfOnePageFails(): void
+    {
+        $requestFactory = new RecordingRequestFactory([
+            self::allUrl(1) => $this->json(['results' => [['name' => 'a/a']], 'total' => 120]),
+            self::allUrl(2) => new Response(503),
+        ]);
+
+        $this->expectException(SearchFailedException::class);
+
+        $this->createSubject($requestFactory)->searchAll('news', 'typo3-cms-extension');
+    }
+
+    private static function allUrl(int $page): string
+    {
+        return 'https://packagist.org/search.json?q=news&per_page=100&page=' . $page . '&type=typo3-cms-extension';
+    }
+
     /**
      * The cache survives an update of the extension.
      */

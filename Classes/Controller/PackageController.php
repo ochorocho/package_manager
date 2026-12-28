@@ -152,7 +152,8 @@ class PackageController
     }
 
     /**
-     * Search for packages across all configured repositories and Packagist
+     * Search for packages across all configured repositories and Packagist.
+     * Pass `?all=1` for the results of all pages, which are needed to sort them.
      */
     public function searchPackages(ServerRequestInterface $request): ResponseInterface
     {
@@ -170,10 +171,11 @@ class PackageController
                 'page' => $page,
                 'perPage' => PackagistService::PER_PAGE,
                 'totalPages' => 0,
+                'isLimited' => false,
             ]);
         }
 
-        $searchResult = $this->packageSearchService->search($query, $page, $input->getBool('extensionsOnly'));
+        $searchResult = $this->packageSearchService->search($query, $page, $input->getBool('extensionsOnly'), $input->getBool('all'));
         $installed = $this->packageInformation->getInstalledPackages();
         $packagist = $searchResult['packagistResults'];
 
@@ -186,6 +188,7 @@ class PackageController
             'page' => $packagist['page'],
             'perPage' => $packagist['perPage'],
             'totalPages' => $packagist['totalPages'],
+            'isLimited' => $packagist['isLimited'],
         ]);
     }
 

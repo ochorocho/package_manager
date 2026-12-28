@@ -58,6 +58,9 @@
             <trans-unit id="search.action.update"><source>Update to %s</source></trans-unit>
             <trans-unit id="search.action.update.of"><source>Update to %s: %s</source></trans-unit>
             <trans-unit id="search.action.install"><source>Install</source></trans-unit>
+            <trans-unit id="search.sort.relevance"><source>Sort by relevance</source></trans-unit>
+            <trans-unit id="search.sort.limited"><source>Packagist has more results than it returns. Only the most relevant 300 are included in this order.</source></trans-unit>
+            <trans-unit id="search.sort.error"><source>The results can't be sorted, because not all of them could be loaded</source></trans-unit>
             <trans-unit id="search.pagination.previous"><source>Previous</source></trans-unit>
             <trans-unit id="search.pagination.next"><source>Next</source></trans-unit>
             <trans-unit id="search.error"><source>Search failed</source></trans-unit>
@@ -128,6 +131,7 @@
             <trans-unit id="repositories.subtitle.one"><source>%s repository</source></trans-unit>
             <trans-unit id="repositories.empty"><source>No custom repositories configured. Using Packagist as default.</source></trans-unit>
             <trans-unit id="repositories.column.name"><source>Name</source></trans-unit>
+            <trans-unit id="repositories.sort.original"><source>Order of composer.json</source></trans-unit>
             <trans-unit id="repositories.column.type"><source>Type</source></trans-unit>
             <trans-unit id="repositories.column.url"><source>URL / Path</source></trans-unit>
             <trans-unit id="repositories.action.add"><source>Add Repository</source></trans-unit>

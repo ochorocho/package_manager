@@ -15,9 +15,15 @@ import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { updateType } from '@ochorocho/package-manager/util/version.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
+const COLUMNS = {
+    name: { value: ({ name }) => name },
+    version: { value: ({ version }) => version, type: 'version' },
+};
 const UPDATE_BADGE_CLASSES = { major: 'badge-warning', minor: 'badge-info', patch: 'badge-success' };
 
 /**
@@ -46,6 +52,7 @@ export class InstalledList extends BusyState(LitElement) {
         selected: { type: Object, state: true },
         patchOnly: { type: Boolean, state: true },
         minimalChanges: { type: Boolean, state: true },
+        sort: { type: Object, state: true },
     };
 
     constructor() {
@@ -61,6 +68,7 @@ export class InstalledList extends BusyState(LitElement) {
         this.selected = new Set();
         this.patchOnly = false;
         this.minimalChanges = false;
+        this.sort = { key: 'name', direction: 'ascending' };
         this._onOperationCompleted = () => {
             this.refresh();
         };
@@ -241,20 +249,23 @@ export class InstalledList extends BusyState(LitElement) {
     }
 
     renderTable(extensions) {
+        const header = (column, label) => renderSortableHeader({
+            table: 'installed', column, label, sort: this.sort, onSort: (sort) => { this.sort = sort; },
+        });
         return html`
             <div class="table-fit">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
                             <th class="col-checkbox"><span class="visually-hidden">${labels.get('update.select.column')}</span></th>
-                            <th>${labels.get('installed.column.package')}</th>
-                            <th>${labels.get('installed.column.version')}</th>
+                            ${header('name', labels.get('installed.column.package'))}
+                            ${header('version', labels.get('installed.column.version'))}
                             <th class="d-none d-md-table-cell">${labels.get('installed.column.description')}</th>
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${repeat(extensions, (pkg) => pkg.name, (pkg) => this.renderRow(pkg))}
+                        ${repeat(sortRows(extensions, this.sort, COLUMNS), (pkg) => pkg.name, (pkg) => this.renderRow(pkg))}
                     </tbody>
                 </table>
             </div>

@@ -1,4 +1,5 @@
 import { html, LitElement } from 'lit';
+import { repeat } from 'lit/directives/repeat.js';
 import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
@@ -7,6 +8,8 @@ import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
 import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { rank, sortRows } from '@ochorocho/package-manager/util/sort.js';
+import { renderSortableHeader } from '@ochorocho/package-manager/util/sortable-header.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 import {
     openAddRepositoryModal,
@@ -20,6 +23,11 @@ const STATUS_BADGES = {
     invalid: 'badge-danger',
     unreachable: 'badge-warning',
     failed: 'badge-warning',
+};
+const REPOSITORY_COLUMNS = {
+    name: { value: ({ label }) => label },
+    type: { value: ({ type }) => type },
+    url: { value: ({ url }) => url },
 };
 const authKey = ({ type, host }) => `${type}|${host}`;
 
@@ -40,6 +48,8 @@ export class RepositoriesPanel extends LitElement {
         authStatus: { type: Object, state: true },
         loading: { type: Boolean, state: true },
         error: { type: String, state: true },
+        repositorySort: { type: Object, state: true },
+        authSort: { type: Object, state: true },
     };
 
     constructor() {
@@ -50,6 +60,9 @@ export class RepositoriesPanel extends LitElement {
         this.authStatus = {};
         this.loading = false;
         this.error = null;
+        // Composer looks for packages in the order of composer.json.
+        this.repositorySort = null;
+        this.authSort = { key: 'host', direction: 'ascending' };
         this._refresh = () => this.refresh();
     }
 
@@ -145,19 +158,27 @@ export class RepositoriesPanel extends LitElement {
     }
 
     renderRepositoryTable() {
+        const header = (column, label) => renderSortableHeader({
+            table: 'repositories',
+            column,
+            label,
+            sort: this.repositorySort,
+            onSort: (sort) => { this.repositorySort = sort; },
+            originalLabel: labels.get('repositories.sort.original'),
+        });
         return html`
             <div class="table-fit">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
-                            <th>${labels.get('repositories.column.name')}</th>
-                            <th>${labels.get('repositories.column.type')}</th>
-                            <th>${labels.get('repositories.column.url')}</th>
+                            ${header('name', labels.get('repositories.column.name'))}
+                            ${header('type', labels.get('repositories.column.type'))}
+                            ${header('url', labels.get('repositories.column.url'))}
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${this.repositories.map((repo) => html`
+                        ${sortRows(this.repositories, this.repositorySort, REPOSITORY_COLUMNS, ({ label }) => label).map((repo) => html`
                             <tr>
                                 <td><strong>${repo.label}</strong></td>
                                 <td><span class="badge badge-default">${repo.type}</span></td>
@@ -197,19 +218,31 @@ export class RepositoriesPanel extends LitElement {
     }
 
     renderAuthTable() {
+        const columns = {
+            host: { value: ({ host }) => host },
+            type: { value: ({ type }) => labels.get(`auth.type.${type}`) },
+            // What needs the most attention first
+            status: {
+                value: (entry) => rank(['invalid', 'failed', 'unreachable', 'unclear', 'notCheckable', 'valid'], this.authStatus[authKey(entry)]?.name),
+                type: 'number',
+            },
+        };
+        const header = (column) => renderSortableHeader({
+            table: 'auth', column, label: labels.get(`auth.column.${column}`), sort: this.authSort, onSort: (sort) => { this.authSort = sort; },
+        });
         return html`
             <div class="table-fit">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>
-                            <th>${labels.get('auth.column.host')}</th>
-                            <th>${labels.get('auth.column.type')}</th>
-                            <th>${labels.get('auth.column.status')}</th>
+                            ${header('host')}
+                            ${header('type')}
+                            ${header('status')}
                             <th class="col-control"><span class="visually-hidden">${labels.get('column.actions')}</span></th>
                         </tr>
                     </thead>
                     <tbody>
-                        ${this.auth.map((entry) => html`
+                        ${repeat(sortRows(this.auth, this.authSort, columns, ({ host }) => host), authKey, (entry) => html`
                             <tr>
                                 <td>${entry.host}</td>
                                 <td><span class="badge badge-info">${labels.get(`auth.type.${entry.type}`)}</span></td>

@@ -23,6 +23,9 @@ class PackagistService
     private const PACKAGIST_PACKAGE_URL = 'https://packagist.org/packages/%s.json';
     private const CACHE_TTL = 3600; // 1 hour
     public const PER_PAGE = 15;
+    /** Packagist returns no more results of a search, even if "total" is higher. */
+    public const MAX_RESULTS = 300;
+    private const MAX_PER_PAGE = 100;
     private const TIMEOUT = 10;
 
     public function __construct(
@@ -40,32 +43,78 @@ class PackagistService
      *     total: int,
      *     page: int,
      *     perPage: int,
-     *     totalPages: int
+     *     totalPages: int,
+     *     isLimited: bool
      * }
      * @throws SearchFailedException
      */
     public function search(string $query, int $page = 1, string $type = ''): array
     {
         $page = max(1, $page);
+        // Not "search", which older versions used for another format.
+        $data = $this->requestSearch('results', $query, $page, self::PER_PAGE, $type);
+
+        return $this->createSearchResult($data['packages'], $data['total'], $page);
+    }
+
+    /**
+     * All results Packagist returns, by relevance. "isLimited" tells whether there are more.
+     *
+     * @return array{packages: list<PackageInfo>, total: int, page: int, perPage: int, totalPages: int, isLimited: bool}
+     * @throws SearchFailedException
+     */
+    public function searchAll(string $query, string $type = ''): array
+    {
+        $packages = [];
+        $page = 0;
+        do {
+            $page++;
+            $data = $this->requestSearch('all', $query, $page, self::MAX_PER_PAGE, $type);
+            foreach ($data['packages'] as $package) {
+                // The order can change between two requests.
+                $packages[$package->name] ??= $package;
+            }
+        } while ($page * self::MAX_PER_PAGE < min($data['total'], self::MAX_RESULTS));
+
+        return $this->createSearchResult(array_values($packages), $data['total'], 1);
+    }
+
+    /**
+     * @return array{packages: list<PackageInfo>, total: int}
+     * @throws SearchFailedException
+     */
+    private function requestSearch(string $cacheType, string $query, int $page, int $perPage, string $type): array
+    {
         $data = $this->repositoryService->isPackagistEnabled() ? $this->getCached(
-            // Not "search", which older versions used for another format.
-            $this->buildCacheKey('results', $query, (string)$page, $type),
+            $this->buildCacheKey($cacheType, $query, (string)$page, $type),
             'packagist_search',
             self::PACKAGIST_SEARCH_URL . '?' . http_build_query([
                 'q' => $query,
-                'per_page' => self::PER_PAGE,
+                'per_page' => $perPage,
                 'page' => $page,
                 ...($type !== '' ? ['type' => $type] : []),
             ])
         ) : [];
-        $total = (int)($data['total'] ?? 0);
 
         return [
             'packages' => array_map(PackageInfo::fromPackagistSearch(...), array_values((array)($data['results'] ?? []))),
+            'total' => (int)($data['total'] ?? 0),
+        ];
+    }
+
+    /**
+     * @param list<PackageInfo> $packages
+     * @return array{packages: list<PackageInfo>, total: int, page: int, perPage: int, totalPages: int, isLimited: bool}
+     */
+    private function createSearchResult(array $packages, int $total, int $page): array
+    {
+        return [
+            'packages' => $packages,
             'total' => $total,
             'page' => $page,
             'perPage' => self::PER_PAGE,
-            'totalPages' => (int)ceil($total / self::PER_PAGE),
+            'totalPages' => (int)ceil(min($total, self::MAX_RESULTS) / self::PER_PAGE),
+            'isLimited' => $total > self::MAX_RESULTS,
         ];
     }
 
