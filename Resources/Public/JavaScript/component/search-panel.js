@@ -369,7 +369,7 @@ export class SearchPanel extends BusyState(LitElement) {
         const subtitle = this.sources.map((s) => `${s.label} (${s.count})`).join(', ');
 
         return html`${this.renderFailures()}${this.renderResultsCard(html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

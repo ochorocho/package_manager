@@ -101,7 +101,7 @@ export class UpgradeReadiness extends LitElement {
 
     renderTable(packages) {
         return html`
-            <div class="table-fit mb-0">
+            <div class="pm-sticky-table mb-0">
                 <table class="table table-sm table-striped mb-0">
                     <thead>
                         <tr>

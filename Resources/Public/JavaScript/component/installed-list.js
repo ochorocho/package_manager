@@ -250,7 +250,7 @@ export class InstalledList extends BusyState(LitElement) {
 
     renderTable(extensions) {
         return html`
-            <div class="table-fit">
+            <div class="pm-sticky-table">
                 <table class="table table-striped table-hover mb-0">
                     <thead>
                         <tr>

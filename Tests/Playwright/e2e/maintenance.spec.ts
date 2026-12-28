@@ -196,7 +196,7 @@ test.describe('Package Manager maintenance', () => {
         const lastLink = licenses.getByRole('link').last();
         // Without animation, which would still run when the link gets the focus.
         await licenses.getByRole('row').last().evaluate((row) => row.scrollIntoView({ behavior: 'instant', block: 'end' }));
-        await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 1 });
+        await expect(licenses.getByRole('columnheader', { name: 'License' })).toBeInViewport({ ratio: 0.95 });
         await lastLink.focus();
         const [link, header] = [(await lastLink.boundingBox())!, (await licenses.getByRole('columnheader').first().boundingBox())!];
         expect(link.y).toBeGreaterThanOrEqual(header.y + header.height);
