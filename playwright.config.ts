@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Playwright config for the Package Manager extension.
  *
- * Runs against the DDEV project at https://pm.ddev.site.
+ * Runs against the DDEV project it is started in, https://pm.ddev.site by default.
  * Tests live in Tests/Playwright/e2e and use the local backend fixture
  * defined in Tests/Playwright/fixtures/setup-fixtures.ts.
  */
@@ -18,7 +18,7 @@ export default defineConfig({
     timeout: 90_000,
     reporter: [['list'], ['html', { open: 'never' }]],
     use: {
-        baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'https://pm.ddev.site',
+        baseURL: process.env.PLAYWRIGHT_BASE_URL ?? `https://${process.env.DDEV_SITENAME ?? 'pm'}.ddev.site`,
         ignoreHTTPSErrors: true,
         trace: 'retain-on-failure',
         screenshot: 'only-on-failure',
