@@ -434,7 +434,7 @@ export class SearchPanel extends BusyState(LitElement) {
             return nothing;
         }
         return html`
-            <button type="button" class="btn btn-default text-wrap"
+            <button type="button" class="btn btn-default"
                 aria-label="${labels.get('search.action.update.of', [version, packageName])}"
                 @click=${() => this.handleUpdate(packageName)} ?disabled=${this.busy}>
                 <typo3-backend-icon identifier="actions-synchronize" size="small"></typo3-backend-icon>
