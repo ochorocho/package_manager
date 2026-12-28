@@ -20,6 +20,7 @@ import '@typo3/backend/element/icon-element.js';
 import '@typo3/backend/element/spinner-element.js';
 import labels from '~labels/package_manager.module';
 import { clearCaches } from '@ochorocho/package-manager/api/composer-api.js';
+import { loadDialogStyles } from '@ochorocho/package-manager/util/dialog-styles.js';
 import { EVENTS, TAB_IDS } from '@ochorocho/package-manager/util/constants.js';
 import { isBusy, resumeOperation } from '@ochorocho/package-manager/util/operation-runner.js';
 // Side-effect imports — register the per-tab child custom elements.
@@ -74,6 +75,7 @@ export class PackageManager extends LitElement {
 
     connectedCallback() {
         super.connectedCallback();
+        loadDialogStyles();
         document.addEventListener(EVENTS.BUSY_CHANGED, this._onBusyChanged);
         this.refreshButton?.addEventListener('click', this._onRefresh);
         resumeOperation();

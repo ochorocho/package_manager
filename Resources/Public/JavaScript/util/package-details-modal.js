@@ -97,10 +97,10 @@ export async function showPackageDetails(packageName) {
 
             ${info.requires && Object.keys(info.requires).length > 0 ? html`
                 <h2 class="h5 mt-4 mb-2">${labels.get('packageDetails.dependencies')}</h2>
-                <div class="pm-output-block pm-scroll-150" tabindex="0" role="region" aria-label="${labels.get('packageDetails.dependencies')}">
-                    ${Object.entries(info.requires).map(([pkg, version]) => html`
-                        <div>${pkg}: ${version}</div>
-                    `)}
+                <div class="pm-bordered pm-scroll-150" tabindex="0" role="region" aria-label="${labels.get('packageDetails.dependencies')}">
+                    <ul class="list-unstyled mb-0 p-2">
+                        ${Object.entries(info.requires).map(([pkg, version]) => html`<li><code>${pkg}: ${version}</code></li>`)}
+                    </ul>
                 </div>
             ` : nothing}
         </div>

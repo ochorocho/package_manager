@@ -100,6 +100,34 @@ final class ComposerOutputParserTest extends UnitTestCase
         self::assertSame([], $result['operations']);
     }
 
+    /**
+     * Composer pads the lines of an exception and breaks the long ones.
+     */
+    #[Test]
+    public function unmetPlatformRequirementsAreNamed(): void
+    {
+        $output = implode("\n", [
+            "Cannot use a/b's latest version 1.1.0 as it requires php ^8.5 which is not satisfied by your platform.",
+            '',
+            'In PackageDiscoveryTrait.php line 363:',
+            str_repeat(' ', 40),
+            '  Package a/b has requirements incompatible with your PHP version, PHP extensions and Composer  ',
+            '   version:                             ',
+            '    - a/b 1.1.0 requires php ^8.5 which does not match your installed version  ',
+            '  8.3.37.                               ',
+            '    - a/b 1.1.0 requires ext-foo * but it is not present.  ',
+            str_repeat(' ', 40),
+            '',
+            'require [--dev] [--dry-run]',
+        ]);
+
+        self::assertSame([
+            'The package does not fit the PHP version or PHP extensions of the server:',
+            'a/b 1.1.0 requires php ^8.5 which does not match your installed version 8.3.37.',
+            'a/b 1.1.0 requires ext-foo * but it is not present.',
+        ], (new ComposerOutputParser(new EnglishLabels()))->parse('', $output, false)['errors']);
+    }
+
     #[Test]
     public function unknownFailureIsNotReportedAsNoChanges(): void
     {
