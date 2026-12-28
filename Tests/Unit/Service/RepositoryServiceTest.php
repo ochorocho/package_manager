@@ -51,9 +51,26 @@ final class RepositoryServiceTest extends UnitTestCase
         ]);
 
         self::assertSame([
-            ['name' => 'keyed', 'type' => 'vcs', 'url' => 'https://example.com/a.git'],
-            ['name' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
+            ['name' => 'keyed', 'label' => 'keyed', 'type' => 'vcs', 'url' => 'https://example.com/a.git'],
+            ['name' => 'listed', 'label' => 'listed', 'type' => 'path', 'url' => 'packages/*'],
         ], $this->createSubject()->listRepositories());
+    }
+
+    #[Test]
+    public function repositoriesWithoutNameAreShownWithTheirAddress(): void
+    {
+        $this->writeComposerJson([
+            ['type' => 'path', 'url' => '../'],
+            ['type' => 'composer', 'url' => 'https://user:secret@example.com/satis'],
+            ['type' => 'vcs', 'url' => 'git@example.com:a/b.git'],
+            ['type' => 'package', 'package' => []],
+            ['name' => '4', 'type' => 'path', 'url' => 'packages/*'],
+        ]);
+
+        $repositories = $this->createSubject()->listRepositories();
+
+        self::assertSame(['../', 'example.com/satis', 'git@example.com:a/b.git', 'package', '4'], array_column($repositories, 'label'));
+        self::assertSame(['0', '1', '2', '3', '4'], array_column($repositories, 'name'));
     }
 
     /**

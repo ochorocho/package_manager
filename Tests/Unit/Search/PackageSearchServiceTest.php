@@ -52,8 +52,8 @@ final class PackageSearchServiceTest extends UnitTestCase
     {
         $repositoryService = self::createStub(RepositoryService::class);
         $repositoryService->method('listRepositories')->willReturn([
-            ['name' => 'broken', 'type' => 'composer', 'url' => 'https://broken.example.com'],
-            ['name' => 'works', 'type' => 'composer', 'url' => 'https://works.example.com'],
+            ['name' => '0', 'label' => 'broken', 'type' => 'composer', 'url' => 'https://broken.example.com'],
+            ['name' => '1', 'label' => 'works', 'type' => 'composer', 'url' => 'https://works.example.com'],
         ]);
         $cache = self::createStub(FrontendInterface::class);
         $cache->method('get')->willReturn(false);
