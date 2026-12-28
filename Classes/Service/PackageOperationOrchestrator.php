@@ -147,9 +147,12 @@ final readonly class PackageOperationOrchestrator
     {
         $this->upgradeProgress->setStep(UpgradeProgress::STEP_CACHE);
         $cacheFlush = $this->composerService->flushCache();
-        $this->upgradeProgress->setStep(UpgradeProgress::STEP_SETUP);
-        $extensionSetup = $this->composerService->runExtensionSetup();
-        if ($cacheFlush->success && $extensionSetup->success) {
+        $extensionSetup = null;
+        if ($cacheFlush->success) {
+            $this->upgradeProgress->setStep(UpgradeProgress::STEP_SETUP);
+            $extensionSetup = $this->composerService->runExtensionSetup();
+        }
+        if ($extensionSetup?->success) {
             $this->upgradeProgress->setStep(UpgradeProgress::STEP_DONE);
         } else {
             $this->upgradeProgress->fail();
@@ -161,7 +164,8 @@ final readonly class PackageOperationOrchestrator
             composer: $composerResult,
             extensionSetup: $extensionSetup,
             cacheFlush: $cacheFlush,
-            combinedOutput: $composerResult->output . $this->formatStep('Cache Flush', $cacheFlush) . $this->formatStep('Extension Setup', $extensionSetup),
+            combinedOutput: $composerResult->output . $this->formatStep('Cache Flush', $cacheFlush)
+                . ($extensionSetup === null ? '' : $this->formatStep('Extension Setup', $extensionSetup)),
         );
     }
 

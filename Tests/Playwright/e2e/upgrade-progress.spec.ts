@@ -8,7 +8,7 @@ const COMMANDS = { continue: ['vendor/bin/typo3 extension:setup'], restore: ['co
  */
 async function openWithUpgrade(backend: BackendHelper, upgrade: object | null, steps: string[] = []): Promise<Locator> {
     await backend.page.route(/package-manager\/upgrade-state(\?|$)/, (route) => route.fulfill({
-        json: { status: 'ok', upgrade: upgrade && { from: '14.3.14', version: '15.4.1', isRunning: false, wizards: [], modules: {}, ...COMMANDS, ...upgrade } },
+        json: { status: 'ok', upgrade: upgrade && { from: '14.3.14', version: '15.4.1', isRunning: false, isInterrupted: false, wizards: [], modules: {}, ...COMMANDS, ...upgrade } },
     }));
     await backend.page.route(/package-manager\/upgrade-step(\?|$)/, async (route) => {
         steps.push(decodeURIComponent(route.request().postData() ?? ''));
@@ -40,11 +40,19 @@ test('An upgrade that failed after Composer can be continued', async ({ backend 
 });
 
 test('An upgrade that stopped in Composer can only be reverted', async ({ backend }) => {
-    const progress = await openWithUpgrade(backend, { step: 'composer', isFailed: false });
+    const progress = await openWithUpgrade(backend, { step: 'composer', isFailed: false, isInterrupted: true });
 
     await expect(progress).toContainText('Composer did not finish', { timeout: 60000 });
+    await expect(progress.getByRole('button', { name: 'Close this upgrade' })).toBeDisabled();
     await expect(progress).toContainText('composer install');
     await expect(progress.getByRole('button', { name: 'Continue upgrade' })).toHaveCount(0);
+});
+
+test('An upgrade that failed in Composer can be closed', async ({ backend }) => {
+    const progress = await openWithUpgrade(backend, { step: 'composer', isFailed: true });
+
+    await expect(progress).toContainText('are the old ones again', { timeout: 60000 });
+    await expect(progress.getByRole('button', { name: 'Close this upgrade' })).toBeEnabled();
 });
 
 test('The answer to a wizard is sent, and a required one can not be denied', async ({ backend }) => {

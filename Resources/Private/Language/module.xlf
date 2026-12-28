@@ -529,7 +529,8 @@
             <trans-unit id="upgrade.wizard.run.of"><source>Run %s</source></trans-unit>
             <trans-unit id="upgrade.progress.done"><source>TYPO3 was upgraded from %s to %s</source></trans-unit>
             <trans-unit id="upgrade.progress.failed"><source>The upgrade from TYPO3 %s is not complete</source></trans-unit>
-            <trans-unit id="upgrade.progress.failed.composer"><source>Composer did not finish, so packages may be missing. Go back to the old version with these commands before you try again.</source></trans-unit>
+            <trans-unit id="upgrade.progress.failed.composer"><source>Composer failed, so composer.json and composer.lock are the old ones again. If it had already changed packages, go back with these commands before you try again.</source></trans-unit>
+            <trans-unit id="upgrade.progress.interrupted"><source>Composer did not finish, so packages may be missing. Go back to the old version with these commands before you close this upgrade or try again.</source></trans-unit>
             <trans-unit id="upgrade.progress.failed.cache"><source>The packages are upgraded, but the caches could not be flushed. Fix the cause, then continue.</source></trans-unit>
             <trans-unit id="upgrade.progress.failed.setup"><source>The packages are upgraded, but the extensions could not be set up. Fix the cause, then continue.</source></trans-unit>
             <trans-unit id="upgrade.progress.finish"><source>Close this upgrade</source></trans-unit>
@@ -549,6 +550,7 @@
             <trans-unit id="error.upgradeNotAllowed"><source>The module only upgrades TYPO3 in the Development context, or with the setting "allowUpgrade".</source></trans-unit>
             <trans-unit id="error.backupRequired"><source>Please confirm that there is a backup.</source></trans-unit>
             <trans-unit id="error.upgradeIncomplete"><source>There is no upgrade that can be continued.</source></trans-unit>
+            <trans-unit id="error.upgradeInterrupted"><source>Composer did not finish the last upgrade. Go back to the old version first, the commands are on the page "Composer Info".</source></trans-unit>
             <trans-unit id="error.unknownWizard"><source>There is no upgrade wizard "%s".</source></trans-unit>
             <trans-unit id="upgrade.guide"><source>Official guide: upgrade to a major version</source></trans-unit>
             <trans-unit id="upgrade.column.constraint"><source>Allowed TYPO3 versions</source></trans-unit>

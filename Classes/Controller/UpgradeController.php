@@ -56,6 +56,9 @@ class UpgradeController
         if (!$this->permission->isGranted()) {
             return $this->json->error($this->labels->get('error.upgradeNotAllowed'), 403);
         }
+        if ($this->isInterrupted()) {
+            return $this->json->error($this->labels->get('error.upgradeInterrupted'), 409);
+        }
         $input = RequestInput::fromBody($request->getParsedBody());
         if (!$input->getBool('dryRun', true)) {
             return $input->getBool('hasBackup')
@@ -123,6 +126,7 @@ class UpgradeController
             ...$progress,
             ...$this->progress->getCommands(),
             'version' => $this->typo3Version->getVersion(),
+            'isInterrupted' => $this->isInterrupted(),
             'isRunning' => $operation?->kind === 'upgrade' && !$operation->dryRun && !$operation->state->isDone(),
             'wizards' => $isDone ? $this->wizards->getOpenWizards() : [],
             'modules' => $this->getModules(),
@@ -131,9 +135,17 @@ class UpgradeController
 
     public function finish(ServerRequestInterface $request): ResponseInterface
     {
+        if ($this->isInterrupted()) {
+            return $this->json->error($this->labels->get('error.upgradeInterrupted'), 409);
+        }
         $this->progress->clear();
 
         return $this->json->success();
+    }
+
+    private function isInterrupted(): bool
+    {
+        return $this->progress->isInterrupted($this->typo3Version->getVersion());
     }
 
     /**

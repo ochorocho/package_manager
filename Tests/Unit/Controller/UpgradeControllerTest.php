@@ -66,6 +66,21 @@ final class UpgradeControllerTest extends UnitTestCase
     }
 
     #[Test]
+    public function interruptedUpgradeIsNeitherRepeatedNorClosed(): void
+    {
+        $this->operations->expects(self::never())->method('start');
+        $this->operations->expects(self::never())->method('startPreviewed');
+        $progress = $this->createMock(UpgradeProgress::class);
+        $progress->method('isInterrupted')->willReturn(true);
+        $progress->expects(self::never())->method('clear');
+        $subject = $this->createSubject(progress: $progress);
+
+        self::assertSame(409, $subject->upgrade((new ServerRequest())->withParsedBody(['dryRun' => '1']))->getStatusCode());
+        self::assertSame(409, $subject->upgrade((new ServerRequest())->withParsedBody(['dryRun' => '0', 'previewId' => 'id', 'hasBackup' => '1']))->getStatusCode());
+        self::assertSame(409, $subject->finish(new ServerRequest())->getStatusCode());
+    }
+
+    #[Test]
     public function upgradeUsesThePackagesOfThePreview(): void
     {
         $this->operations->expects(self::once())->method('startPreviewed')
@@ -117,7 +132,7 @@ final class UpgradeControllerTest extends UnitTestCase
         return $this->createSubject($isAllowed)->upgrade((new ServerRequest())->withParsedBody($body));
     }
 
-    private function createSubject(bool $isAllowed = true, ?string $step = 'done'): UpgradeController
+    private function createSubject(bool $isAllowed = true, ?string $step = 'done', ?UpgradeProgress $progress = null): UpgradeController
     {
         $operationService = self::createStub(BackgroundOperationService::class);
         $operationService->method('getCurrent')->willReturn(
@@ -127,8 +142,10 @@ final class UpgradeControllerTest extends UnitTestCase
         $readiness->method('check')->willReturn(['upgrade' => ['packages' => self::PACKAGES]]);
         $permission = self::createStub(UpgradePermission::class);
         $permission->method('isGranted')->willReturn($isAllowed);
-        $progress = self::createStub(UpgradeProgress::class);
-        $progress->method('load')->willReturn($step === null ? null : ['from' => '14.3.14', 'step' => $step, 'isFailed' => false]);
+        if ($progress === null) {
+            $progress = self::createStub(UpgradeProgress::class);
+            $progress->method('load')->willReturn($step === null ? null : ['from' => '14.3.14', 'step' => $step, 'isFailed' => false]);
+        }
         $wizards = self::createStub(UpgradeWizardList::class);
         $wizards->method('has')->willReturnCallback(static fn(string $identifier): bool => $identifier === 'wizard');
 

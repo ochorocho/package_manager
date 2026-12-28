@@ -132,10 +132,13 @@ final class PackageOperationOrchestratorTest extends UnitTestCase
         self::assertSame(['copies', 'composer', 'restored', 'failed'], $events);
     }
 
+    /**
+     * @param list<string> $steps
+     */
     #[Test]
-    #[TestWith(['cache:flush'])]
-    #[TestWith(['extension:setup'])]
-    public function upgradeIsNotDoneIfALaterStepFails(string $failing): void
+    #[TestWith(['cache:flush', ['step cache', 'cache:flush']])]
+    #[TestWith(['extension:setup', ['step cache', 'cache:flush', 'step setup', 'extension:setup']])]
+    public function upgradeStopsAtTheStepThatFails(string $failing, array $steps): void
     {
         $events = [];
         $log = static function (string $event) use (&$events): void {
@@ -147,7 +150,7 @@ final class PackageOperationOrchestratorTest extends UnitTestCase
 
         self::assertTrue($result->composer->success);
         // The packages stay, only the failed step has to be repeated.
-        self::assertSame(['copies', 'composer', 'step cache', 'cache:flush', 'step setup', 'extension:setup', 'failed'], $events);
+        self::assertSame(['copies', 'composer', ...$steps, 'failed'], $events);
     }
 
     #[Test]

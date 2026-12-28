@@ -67,6 +67,48 @@ final class UpgradeProgressTest extends UnitTestCase
     }
 
     #[Test]
+    public function copiesAreKeptIfComposerWasInterrupted(): void
+    {
+        $this->subject->start('14.3.14');
+        file_put_contents($this->project . '/composer.json', 'new json');
+
+        try {
+            $this->subject->start('14.3.14');
+            self::fail('A second upgrade was started.');
+        } catch (\RuntimeException $e) {
+            self::assertSame(1798480003, $e->getCode());
+        }
+
+        self::assertStringEqualsFile($this->project . '/var/package_manager/before-upgrade/composer.json', 'old json');
+    }
+
+    #[Test]
+    public function upgradeIsInterruptedUntilTheFilesAreRestored(): void
+    {
+        self::assertFalse($this->subject->isInterrupted('14.3.14'));
+
+        $this->subject->start('14.3.14');
+        file_put_contents($this->project . '/composer.lock', 'new lock');
+        self::assertTrue($this->subject->isInterrupted('14.3.14'));
+        self::assertFalse($this->subject->isInterrupted('15.0.0'));
+
+        $this->subject->restoreFiles();
+        self::assertFalse($this->subject->isInterrupted('14.3.14'));
+    }
+
+    #[Test]
+    public function failedUpgradeCanBeRepeated(): void
+    {
+        $this->subject->start('14.3.14');
+        $this->subject->fail();
+        file_put_contents($this->project . '/composer.json', 'fixed json');
+
+        $this->subject->start('14.3.14');
+
+        self::assertStringEqualsFile($this->project . '/var/package_manager/before-upgrade/composer.json', 'fixed json');
+    }
+
+    #[Test]
     public function progressIsKeptUntilItIsCleared(): void
     {
         self::assertNull($this->subject->load());

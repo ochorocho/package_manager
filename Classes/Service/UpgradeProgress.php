@@ -35,6 +35,9 @@ class UpgradeProgress
      */
     public function start(string $from): void
     {
+        if ($this->isInterrupted($from)) {
+            throw new \RuntimeException('Composer was interrupted in the last upgrade. New copies would replace the ones to go back.', 1798480003);
+        }
         $folder = $this->getFolder();
         if (!is_dir($folder) && !mkdir($folder, 0700, true) && !is_dir($folder)) {
             throw new \RuntimeException(sprintf('The folder "%s" could not be created.', $folder), 1798480001);
@@ -81,6 +84,29 @@ class UpgradeProgress
         }
 
         return ['from' => $data['from'], 'step' => $step, 'isFailed' => ($data['isFailed'] ?? false) === true];
+    }
+
+    /**
+     * Whether Composer runs, or was killed, and left changed files behind. The
+     * copies are the only way back then, until the user has restored them.
+     *
+     * @param string $version Current version of TYPO3. With a new one the packages were upgraded.
+     */
+    public function isInterrupted(string $version): bool
+    {
+        $progress = $this->load();
+        if ($progress === null || $progress['step'] !== self::STEP_COMPOSER || $progress['isFailed'] || $progress['from'] !== $version) {
+            return false;
+        }
+        foreach (self::FILES as $file) {
+            $copy = $this->getFolder() . '/' . $file;
+            $current = Environment::getProjectPath() . '/' . $file;
+            if (is_file($copy) && (!is_file($current) || hash_file('xxh128', $copy) !== hash_file('xxh128', $current))) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

@@ -82,16 +82,17 @@ export class UpgradeProgress extends BusyState(LitElement) {
             title: isDone ? labels.get('upgrade.progress.done', [from, version]) : labels.get('upgrade.progress.failed', [from]),
             body: html`
                 ${isDone ? this.renderTasks(this.upgrade) : this.renderFailure(this.upgrade)}
-                <button type="button" class="btn btn-default" name="finish-upgrade" ?disabled=${this.busy}
+                <button type="button" class="btn btn-default" name="finish-upgrade" ?disabled=${this.busy || this.upgrade.isInterrupted}
                     @click=${() => this.finish()}>${labels.get('upgrade.progress.finish')}</button>
             `,
         });
     }
 
-    renderFailure({ step, continue: continueCommands, restore }) {
+    renderFailure({ step, isFailed, continue: continueCommands, restore }) {
         const canContinue = step !== 'composer';
+        const reason = canContinue || isFailed ? `failed.${step}` : 'interrupted';
         return html`
-            <p>${labels.get(`upgrade.progress.failed.${step}`)}</p>
+            <p>${labels.get(`upgrade.progress.${reason}`)}</p>
             ${canContinue ? html`
                 <button type="button" class="btn btn-primary" name="continue-upgrade" ?disabled=${this.busy}
                     @click=${() => runOperation('upgrade-continue', [], { isConfirmed: true })}>${labels.get('action.upgrade-continue')}</button>
