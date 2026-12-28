@@ -198,6 +198,14 @@ class RepositoryService
     }
 
     /**
+     * Stored credentials, null if there are none. Never expose the result to the frontend.
+     */
+    public function getAuthEntry(AuthType $type, string $host): mixed
+    {
+        return JsonFile::inProject('auth.json')->read()[$type->value][$host] ?? null;
+    }
+
+    /**
      * Set authentication for a host
      *
      * @param array<string, mixed> $credentials Key-value pairs depending on auth type

@@ -8,6 +8,7 @@ use Ochorocho\PackageManager\Controller\RepositoryController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\RepositoryProblem;
 use Ochorocho\PackageManager\Http\JsonResponder;
+use Ochorocho\PackageManager\Service\CredentialCheck;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\RemoteRepositoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryDirectoryCheck;
@@ -31,6 +32,8 @@ final class RepositoryControllerTest extends UnitTestCase
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => 'missing/*']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'artifact', 'url' => 'missing']])]
     #[TestWith(['setAuth', ['type' => 'bearer', 'host' => 'https://example.com', 'credentials' => ['token' => 'secret']]])]
+    #[TestWith(['checkAuth', ['type' => 'unknown', 'host' => 'example.com']])]
+    #[TestWith(['checkAuth', ['type' => 'bearer', 'host' => 'example.com/path']])]
     public function invalidConfigurationIsRejectedBeforeAnythingIsChanged(string $action, array $body): void
     {
         $repositoryService = $this->createMock(RepositoryService::class);
@@ -96,6 +99,7 @@ final class RepositoryControllerTest extends UnitTestCase
             $repositoryService,
             new RepositoryDirectoryCheck(new EnglishLabels()),
             $this->remoteCheck ?? self::createStub(RemoteRepositoryCheck::class),
+            self::createStub(CredentialCheck::class),
             new OperationLock(new LockFactory()),
             new JsonResponder(new EnglishLabels()),
             new EnglishLabels(),

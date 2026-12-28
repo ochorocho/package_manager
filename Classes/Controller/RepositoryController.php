@@ -9,6 +9,7 @@ use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Dto\RepositoryRules;
 use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Http\RequestInput;
+use Ochorocho\PackageManager\Service\CredentialCheck;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
 use Ochorocho\PackageManager\Service\RemoteRepositoryCheck;
@@ -29,6 +30,7 @@ class RepositoryController
         private readonly RepositoryService $repositoryService,
         private readonly RepositoryDirectoryCheck $directoryCheck,
         private readonly RemoteRepositoryCheck $remoteCheck,
+        private readonly CredentialCheck $credentialCheck,
         private readonly OperationLock $operationLock,
         private readonly JsonResponder $json,
         private readonly Labels $labels,
@@ -124,6 +126,21 @@ class RepositoryController
         }
 
         return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->setAuth($type, $host, $credentials));
+    }
+
+    /**
+     * Ask the server of stored credentials whether it accepts them. Changes nothing.
+     */
+    public function checkAuth(ServerRequestInterface $request): ResponseInterface
+    {
+        $input = RequestInput::fromBody($request->getParsedBody());
+        $type = AuthType::tryFrom($input->getString('type'));
+        $host = $input->getString('host');
+        if ($type === null || !RepositoryRules::isValidHost($host)) {
+            return $this->json->error($this->labels->get('error.authIncomplete'));
+        }
+
+        return $this->json->success(['credentialStatus' => $this->credentialCheck->check($type, $host)->value]);
     }
 
     /**
