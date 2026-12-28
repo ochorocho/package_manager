@@ -5,7 +5,7 @@ It also manages the Composer repositories of the project and their credentials.
 
 ## Requirements
 
-- TYPO3 v14 in Composer mode
+- TYPO3 v14 in Composer mode. v15 is still in development, and only supported for tests
 - PHP 8.2 or newer, with a PHP CLI or CGI binary of the same version as the web server's PHP
 - Write access for the web server user to `composer.json`, `composer.lock`, `vendor/` and `public/`
 
@@ -34,6 +34,7 @@ open it, and TYPO3 asks for the password again before it does.
 |---------------------|-----------------------------------------------------------------------------|
 | `protectedPackages` | Comma-separated packages that can't be removed, in addition to the TYPO3 Core packages |
 | `phpBinary`         | Absolute path to the PHP binary that runs Composer. Leave empty to detect it |
+| `allowUpgrade`      | Allows [major upgrades of TYPO3](#upgrade-to-the-next-typo3-version) outside of the Development context |
 
 ## Security, updates and versions
 
@@ -85,6 +86,29 @@ nothing is sent there.
 *Composer Info* also shows whether PHP on the command line meets the requirements
 of all packages (`composer check-platform-reqs`).
 
+## Upgrade to the next TYPO3 version
+
+*Composer Info > Check readiness* shows what prevents the next major version, the
+upgrade wizards that have to run before, and the Composer commands. It changes
+nothing.
+
+In the Development context the module can also run the upgrade. Do this locally
+and deploy the result, not on a production system.
+
+1. The preview shows all changes of Composer.
+2. You confirm that there is a backup of the files and the database. The dialog
+   shows the commands to continue or go back. **Keep them:** if a package breaks
+   the backend, the module is not available either.
+3. Composer runs, then `typo3 cache:flush` and `typo3 extension:setup`, each in a
+   process of its own. If Composer fails, `composer.json` and `composer.lock` are
+   restored.
+4. The backend is loaded again. *Composer Info* shows the upgrade wizards of the
+   new version, one by one and with their questions, and what else is left to do.
+
+Copies of `composer.json` and `composer.lock` are kept in
+`var/package_manager/before-upgrade/`. They only restore the packages, the
+database needs its backup.
+
 ## How packages are changed
 
 1. Composer runs with `--dry-run`, and the module shows what would change. For
@@ -121,6 +145,11 @@ ddev exec composer ci:php:stan    # PHPStan
 ddev exec composer fix:php:cs     # Code style
 ddev npm ci                       # Once, for the browser tests
 ddev playwright test              # Browser tests
+
+# Upgrades a separate TYPO3 14 to 15, with PHP 8.5
+ddev exec -d /var/www/html bash Tests/Upgrade/start.sh
+ddev playwright test --config=playwright.upgrade.config.ts
+ddev exec -d /var/www/html bash Tests/Upgrade/unit-tests.sh
 ```
 
 Open <https://pm.ddev.site/typo3/> and log in as `admin` with `Password.1`.
