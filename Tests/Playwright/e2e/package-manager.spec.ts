@@ -16,8 +16,9 @@ test.describe('Package Manager module', () => {
         const pm = backend.contentFrame.locator('typo3-package-manager');
         await expect(pm).toBeVisible();
 
+        await backend.pageMenu.click();
         for (const name of ['Installed Packages', 'Search Registry', 'Composer Info', 'Dependency Tree', 'Repositories']) {
-            await expect(backend.pageButton(name)).toBeVisible();
+            await expect(backend.pageEntry(name)).toBeVisible();
         }
     });
 
@@ -112,23 +113,30 @@ test.describe('Package Manager module', () => {
         await expect(backend.contentFrame.getByRole('button', { name: 'Refresh' })).toHaveCount(0);
     });
 
-    test('The button of the active page is marked', async ({ backend }) => {
-        const installed = backend.pageButton('Installed Packages');
-        await expect(installed).toHaveClass(/active/);
-
+    test('The menu names and marks the active page', async ({ backend, page }) => {
         await backend.openPage('Composer Info');
-        await expect(installed).not.toHaveClass(/active/);
-        await expect(installed).not.toHaveAttribute('aria-current');
         await expect(backend.contentFrame.getByRole('region', { name: 'Composer Info' })).toBeVisible();
         await expect(backend.contentFrame.getByRole('region', { name: 'Installed Packages' })).toBeHidden();
+
+        await backend.pageMenu.click();
+        await expect(backend.contentFrame.locator('.module-docheader .dropdown-menu [aria-current="page"]')).toHaveText('Composer Info');
+        await expect(backend.pageEntry('Composer Info').locator('.text-primary')).toBeVisible();
+        await expect(backend.contentFrame.locator('.module-docheader .dropdown-menu .text-primary')).toHaveCount(1);
+    });
+
+    test('The menu can not be used before the module is ready', async ({ backend, page }) => {
+        await page.route(/JavaScript\/package-manager\.js/, (route) => route.abort());
+        await page.reload();
+        await expect(backend.pageMenu).toBeDisabled({ timeout: 60000 });
+        // Not the name of a page, it could be the wrong one.
+        await expect(backend.pageMenu).toHaveAccessibleName('Page');
     });
 
     test('All pages can be opened in a narrow window', async ({ backend, page }) => {
         await page.setViewportSize({ width: 420, height: 800 });
         await backend.openPage('Repositories');
-        await expect(backend.pageButton('Repositories')).toBeInViewport({ ratio: 1 });
-        await backend.openPage('Installed Packages');
-        await expect(backend.pageButton('Installed Packages')).toBeInViewport({ ratio: 1 });
-        await page.screenshot({ path: 'test-results/shots/n3.png' });
+        await expect(backend.pageMenu).toBeInViewport({ ratio: 0.95 });
+        await backend.pageMenu.click();
+        await expect(backend.pageEntry('Repositories')).toBeInViewport({ ratio: 0.95 });
     });
 });

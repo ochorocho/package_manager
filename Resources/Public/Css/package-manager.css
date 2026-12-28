@@ -23,24 +23,6 @@
     gap: 0.5rem;
 }
 
-/* The buttons of the pages scroll in narrow windows. The padding is for the focus outline. */
-.btn-toolbar:has([data-package-manager-page]) {
-    min-width: 0;
-    max-width: 100%;
-}
-
-.btn-group:has(> [data-package-manager-page]) {
-    max-width: 100%;
-    margin: -4px;
-    padding: 4px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-}
-
-.btn-group > [data-package-manager-page] {
-    flex: none;
-}
-
 /* Stays below the header of the module, which is sticky as well. */
 .pm-card-header-sticky {
     position: sticky;

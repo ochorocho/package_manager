@@ -65,14 +65,17 @@ test('Pages and the dependency tree work with the keyboard', async ({ backend, p
     await backend.openPackageManager();
     const frame = backend.contentFrame;
 
-    await backend.pageButton('Installed Packages').focus();
+    await expect(backend.pageMenu).toHaveAccessibleName('Page: Installed Packages');
+    await backend.pageMenu.focus();
+    await page.keyboard.press('ArrowDown');
+    await expect(backend.pageEntry('Installed Packages')).toBeFocused();
     for (let i = 0; i < 3; i++) {
-        await page.keyboard.press('Tab');
+        await page.keyboard.press('ArrowDown');
     }
-    const treeButton = backend.pageButton('Dependency Tree');
-    await expect(treeButton).toBeFocused();
+    await expect(backend.pageEntry('Dependency Tree')).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(treeButton).toHaveAttribute('aria-current', 'page');
+    await expect(backend.pageMenu).toHaveAccessibleName('Page: Dependency Tree');
+    await expect(backend.pageMenu).toBeFocused();
 
     const parent = frame.locator('[role="treeitem"][aria-level="1"][aria-expanded="false"]').first();
     await expect(parent).toBeVisible({ timeout: 60000 });
