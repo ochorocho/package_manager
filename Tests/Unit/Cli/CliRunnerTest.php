@@ -27,6 +27,29 @@ final class CliRunnerTest extends UnitTestCase
     }
 
     #[Test]
+    public function severalRunsAreDoneAtTheSameTime(): void
+    {
+        // Each run waits for the file of the other one.
+        $script = $this->createFile(<<<'PHP'
+            <?php
+            [, $own, $other] = $argv;
+            file_put_contents($own, 'started');
+            for ($i = 0; $i < 100 && file_get_contents($other) === ''; $i++) {
+                usleep(50_000);
+            }
+            echo file_get_contents($other);
+            PHP);
+        [$first, $second] = [$this->createFile(''), $this->createFile('')];
+
+        $results = $this->createSubject(new PhpBinary(PHP_BINARY, PHP_VERSION))
+            ->runAll($script, ['a' => [$first, $second], 'b' => [$second, $first]], 10);
+
+        self::assertSame(['a', 'b'], array_keys($results));
+        self::assertSame('started', $results['a']->output);
+        self::assertSame('started', $results['b']->output);
+    }
+
+    #[Test]
     public function failedScriptReturnsExitCodeAndErrorOutput(): void
     {
         $script = $this->createFile('<?php fwrite(STDERR, "broken"); exit(3);');

@@ -26,29 +26,43 @@ class CliRunner
      */
     public function run(string $script, array $arguments, int $timeout, array $environment = []): CliResult
     {
+        return $this->runAll($script, [$arguments], $timeout, $environment)[0];
+    }
+
+    /**
+     * Run a script several times at once, and wait for all of them
+     *
+     * @template TKey of array-key
+     * @param array<TKey, list<string>> $argumentLists
+     * @param array<string, string> $environment
+     * @return array<TKey, CliResult>
+     */
+    public function runAll(string $script, array $argumentLists, int $timeout, array $environment = []): array
+    {
         $phpBinary = $this->phpBinaryProvider->get();
-        if ($phpBinary->path === null) {
-            return new CliResult(false, '', (string)$phpBinary->error, 1);
+        $path = $phpBinary->path;
+        if ($path === null) {
+            return array_map(static fn(): CliResult => new CliResult(false, '', (string)$phpBinary->error, 1), $argumentLists);
         }
 
-        if (!$phpBinary->isCgi) {
-            return $this->execute([$phpBinary->path, $script, ...$arguments], $timeout, $environment);
-        }
-
-        $wrapper = CgiRuntime::createWrapperScript($script, [$script, ...$arguments]);
+        $wrappers = [];
         try {
-            $result = $this->execute(CgiRuntime::buildCommand($phpBinary->path, $wrapper), $timeout, $environment);
+            $processes = [];
+            foreach ($argumentLists as $key => $arguments) {
+                $command = [$path, $script, ...$arguments];
+                if ($phpBinary->isCgi) {
+                    $wrappers[] = $wrapper = CgiRuntime::createWrapperScript($script, [$script, ...$arguments]);
+                    $command = CgiRuntime::buildCommand($path, $wrapper);
+                }
+                $processes[$key] = $this->startProcess($command, $timeout, $environment);
+            }
+            $results = array_map(fn(Process $process): CliResult => $this->waitFor($process, $timeout), $processes);
         } finally {
-            // Contains all arguments, which may include credentials.
-            unlink($wrapper);
+            // Contain all arguments, which may include credentials.
+            array_map(unlink(...), $wrappers);
         }
 
-        return new CliResult(
-            $result->success,
-            CgiRuntime::stripHeaders($result->output),
-            $result->errorOutput,
-            $result->exitCode
-        );
+        return $phpBinary->isCgi ? array_map($this->withoutHeaders(...), $results) : $results;
     }
 
     /**
@@ -107,7 +121,7 @@ class CliRunner
      * @param list<string> $command
      * @param array<string, string> $environment
      */
-    private function execute(array $command, int $timeout, array $environment): CliResult
+    private function startProcess(array $command, int $timeout, array $environment): Process
     {
         $process = new Process(
             $command,
@@ -115,9 +129,15 @@ class CliRunner
             $environment + CgiRuntime::getCleanEnvironment()
         );
         $process->setTimeout($timeout);
+        $process->start();
 
+        return $process;
+    }
+
+    private function waitFor(Process $process, int $timeout): CliResult
+    {
         try {
-            $process->run();
+            $process->wait();
         } catch (ProcessTimedOutException) {
             return new CliResult(
                 false,
@@ -132,6 +152,16 @@ class CliRunner
             $process->getOutput(),
             $process->getErrorOutput(),
             $process->getExitCode() ?? 1
+        );
+    }
+
+    private function withoutHeaders(CliResult $result): CliResult
+    {
+        return new CliResult(
+            $result->success,
+            CgiRuntime::stripHeaders($result->output),
+            $result->errorOutput,
+            $result->exitCode
         );
     }
 }

@@ -37,7 +37,7 @@ class ComposerController
     ) {}
 
     /**
-     * Get composer and system information
+     * What is known about Composer and PHP without running Composer
      */
     public function getComposerInfo(ServerRequestInterface $request): ResponseInterface
     {
@@ -54,15 +54,19 @@ class ComposerController
 
         if ($composerAvailable && $phpBinary->isUsable()) {
             $info['binaryInfo'] = $this->diagnosisService->getComposerBinaryInfo();
-            $info['diagnostics'] = [
-                ...$this->diagnosisService->getComposerDiagnostics(),
-                'unmetRequirements' => $this->diagnosisService->getUnmetPlatformRequirements(),
-            ];
         }
 
         return $this->json->success([
             'info' => $info,
         ]);
+    }
+
+    /**
+     * The slow part of the information, which needs Composer
+     */
+    public function getComposerChecks(ServerRequestInterface $request): ResponseInterface
+    {
+        return $this->json->run(fn(): array => ['checks' => $this->diagnosisService->getComposerChecks()]);
     }
 
     /**
@@ -91,12 +95,13 @@ class ComposerController
     }
 
     /**
-     * Clear all search caches (Packagist + local repositories) and the detected PHP binary
+     * Clear all search caches (Packagist + local repositories), the detected PHP binary and the checks
      */
     public function clearCache(ServerRequestInterface $request): ResponseInterface
     {
         $this->packageSearchService->clearCache();
         $this->phpBinaryProvider->clearCache();
+        $this->diagnosisService->clearCache();
 
         return $this->json->success();
     }

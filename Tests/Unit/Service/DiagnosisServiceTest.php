@@ -5,18 +5,25 @@ declare(strict_types=1);
 namespace Ochorocho\PackageManager\Tests\Unit\Service;
 
 use Ochorocho\PackageManager\Cli\CliResult;
+use Ochorocho\PackageManager\Cli\PhpBinary;
+use Ochorocho\PackageManager\Cli\PhpBinaryProvider;
 use Ochorocho\PackageManager\Exception\ComposerCommandFailedException;
 use Ochorocho\PackageManager\Service\ComposerBinaryProvider;
 use Ochorocho\PackageManager\Service\ComposerRunner;
 use Ochorocho\PackageManager\Service\DiagnosisService;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
+use TYPO3\CMS\Core\Cache\Backend\TransientMemoryBackend;
+use TYPO3\CMS\Core\Cache\Frontend\VariableFrontend;
 use TYPO3\CMS\Core\Core\Environment;
 use TYPO3\TestingFramework\Core\Unit\UnitTestCase;
 
 final class DiagnosisServiceTest extends UnitTestCase
 {
     protected bool $backupEnvironment = true;
+    protected bool $resetSingletonInstances = true;
+
+    private const REQUIREMENTS = '[{"name":"php","version":"8.3.37","status":"success"}]';
 
     #[Test]
     public function unmetRequirementsAreAResultDespiteTheExitCode(): void
@@ -32,15 +39,54 @@ final class DiagnosisServiceTest extends UnitTestCase
                 ['name' => 'ext-nope', 'version' => 'n/a', 'isMissing' => true, 'constraint' => '*', 'source' => 'a/b'],
                 ['name' => 'php', 'version' => '8.3.37', 'isMissing' => false, 'constraint' => '^7', 'source' => 'c/d'],
             ],
-            $this->createSubject(new CliResult(false, $json, '', 2))->getUnmetPlatformRequirements()
+            $this->check(['requirements' => new CliResult(false, $json, '', 2)])['unmetRequirements']
         );
     }
 
     #[Test]
     public function metRequirementsAreToldApartFromAFailedCheck(): void
     {
-        self::assertSame([], $this->createSubject(new CliResult(true, '[]', '', 0))->getUnmetPlatformRequirements());
-        self::assertNull($this->createSubject(new CliResult(false, '', 'Broken', 1))->getUnmetPlatformRequirements());
+        self::assertSame([], $this->check([])['unmetRequirements']);
+        self::assertNull($this->check(['requirements' => new CliResult(false, '', 'Broken', 1)])['unmetRequirements']);
+    }
+
+    #[Test]
+    #[TestWith(['Composer version 2.11.4 2026-11-02 15:26:28', '2.11.4', '2026-11-02'])]
+    #[TestWith(['Composer version 2.9-dev+abc (2.9-dev) 2025-10-01 10:00:00', '2.9-dev+abc', '2025-10-01'])]
+    #[TestWith(['Composer version 2.11.4', '2.11.4', ''])]
+    #[TestWith(['Broken', '', ''])]
+    public function versionAndReleaseDateAreParsed(string $output, string $version, string $releasedAt): void
+    {
+        $checks = $this->check(['version' => new CliResult(true, $output, '', 0)]);
+
+        self::assertSame([$version, $releasedAt], [$checks['version'], $checks['releasedAt']]);
+    }
+
+    #[Test]
+    public function checksAreCachedUntilTheLockFileChanges(): void
+    {
+        $projectPath = $this->createProject(['composer.lock' => '{}']);
+        $composer = $this->createMock(ComposerRunner::class);
+        $composer->expects(self::exactly(2))->method('runAll')->willReturn($this->createResults([]));
+        $subject = $this->createSubject($composer);
+
+        $checks = $subject->getComposerChecks();
+        self::assertSame($checks, $subject->getComposerChecks());
+        file_put_contents($projectPath . '/composer.lock', '{"packages":[]}');
+        clearstatcache();
+        $subject->getComposerChecks();
+    }
+
+    #[Test]
+    public function failedChecksAreNotCached(): void
+    {
+        $composer = $this->createMock(ComposerRunner::class);
+        $composer->expects(self::exactly(2))->method('runAll')
+            ->willReturn($this->createResults(['requirements' => new CliResult(false, '', 'Broken', 1)]));
+        $subject = $this->createSubject($composer);
+
+        $subject->getComposerChecks();
+        $subject->getComposerChecks();
     }
 
     #[Test]
@@ -69,7 +115,7 @@ final class DiagnosisServiceTest extends UnitTestCase
                 ['name' => 'git settings', 'status' => 'ok', 'details' => 'git version 2.47.3'],
                 ['name' => 'https connectivity to packagist', 'status' => 'warning', 'details' => ''],
             ],
-            $this->createSubject(new CliResult(false, $output, '', 2))->diagnose()['checks']
+            $this->createSubjectWithResult(new CliResult(false, $output, '', 2))->diagnose()['checks']
         );
     }
 
@@ -79,7 +125,7 @@ final class DiagnosisServiceTest extends UnitTestCase
         $this->expectException(ComposerCommandFailedException::class);
         $this->expectExceptionMessage('No PHP');
 
-        $this->createSubject(new CliResult(false, '', 'No PHP', 1))->diagnose();
+        $this->createSubjectWithResult(new CliResult(false, '', 'No PHP', 1))->diagnose();
     }
 
     #[Test]
@@ -89,11 +135,9 @@ final class DiagnosisServiceTest extends UnitTestCase
     #[TestWith([1, 'The command was stopped after 120 seconds.', false])]
     public function onlyLockFileProblemsMakeTheLockFileOutdated(int $exitCode, string $errorOutput, bool $expected): void
     {
-        $this->createProject(['composer.lock' => '']);
+        $checks = $this->check(['lock' => new CliResult($exitCode === 0, '', $errorOutput, $exitCode)]);
 
-        $diagnostics = $this->createSubject(new CliResult($exitCode === 0, '', $errorOutput, $exitCode))->getComposerDiagnostics();
-
-        self::assertSame($expected, $diagnostics['lockFresh']);
+        self::assertSame($expected, $checks['lockFresh']);
     }
 
     #[Test]
@@ -103,14 +147,15 @@ final class DiagnosisServiceTest extends UnitTestCase
 
         self::assertSame(
             ['php' => '8.3.37', 'ext-curl' => '8.3.37'],
-            $this->createSubject(new CliResult(true, $json, '', 0))->getComposerDiagnostics()['platform']
+            $this->check(['platform' => new CliResult(true, $json, '', 0)])['platform']
         );
+        self::assertSame([], $this->check(['platform' => new CliResult(false, '', 'Broken', 1)])['platform']);
     }
 
     /**
      * @param array<string, string> $files Path => content
      */
-    private function createProject(array $files): void
+    private function createProject(array $files): string
     {
         $projectPath = Environment::getVarPath() . '/tests/project-' . bin2hex(random_bytes(4));
         $this->testFilesToDelete[] = $projectPath;
@@ -132,13 +177,54 @@ final class DiagnosisServiceTest extends UnitTestCase
             Environment::getCurrentScript(),
             'UNIX'
         );
+
+        return $projectPath;
     }
 
-    private function createSubject(CliResult $result): DiagnosisService
+    /**
+     * @param array<string, CliResult> $results
+     * @return array<string, CliResult>
+     */
+    private function createResults(array $results): array
+    {
+        return $results + [
+            'version' => new CliResult(true, 'Composer version 2.11.4 2026-11-02 15:26:28', '', 0),
+            'lock' => new CliResult(true, '', '', 0),
+            'platform' => new CliResult(true, '{"platform":[{"name":"php","version":"8.3.37"}]}', '', 0),
+            'requirements' => new CliResult(true, self::REQUIREMENTS, '', 0),
+        ];
+    }
+
+    /**
+     * @param array<string, CliResult> $results Differences to the results without problems
+     * @return array<string, mixed>
+     */
+    private function check(array $results): array
+    {
+        $composer = self::createStub(ComposerRunner::class);
+        $composer->method('runAll')->willReturn($this->createResults($results));
+
+        return $this->createSubject($composer)->getComposerChecks();
+    }
+
+    private function createSubjectWithResult(CliResult $result): DiagnosisService
     {
         $composer = self::createStub(ComposerRunner::class);
         $composer->method('run')->willReturn($result);
 
-        return new DiagnosisService($composer, self::createStub(ComposerBinaryProvider::class));
+        return $this->createSubject($composer);
+    }
+
+    private function createSubject(ComposerRunner $composer): DiagnosisService
+    {
+        $phpBinaryProvider = self::createStub(PhpBinaryProvider::class);
+        $phpBinaryProvider->method('get')->willReturn(new PhpBinary('/usr/bin/php', '8.3.37'));
+
+        return new DiagnosisService(
+            new VariableFrontend('test', new TransientMemoryBackend()),
+            $composer,
+            self::createStub(ComposerBinaryProvider::class),
+            $phpBinaryProvider,
+        );
     }
 }

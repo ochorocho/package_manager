@@ -92,6 +92,12 @@ return [
         'methods' => ['GET'],
         'inheritAccessFromModule' => 'package_manager',
     ],
+    'package_manager_composer_checks' => [
+        'path' => '/package-manager/composer-checks',
+        'target' => ComposerController::class . '::getComposerChecks',
+        'methods' => ['GET'],
+        'inheritAccessFromModule' => 'package_manager',
+    ],
     'package_manager_clear_cache' => [
         'path' => '/package-manager/clear-cache',
         'target' => ComposerController::class . '::clearCache',
