@@ -56,6 +56,7 @@ final class PackagistServiceTest extends UnitTestCase
         $requestFactory = new RecordingRequestFactory([
             self::PACKAGE_URL => $this->json(['package' => ['versions' => [
                 'dev-main' => ['suggest' => ['dev/only' => 'No release']],
+                '1.0.x-dev' => [],
                 '1.0.0' => ['time' => '2026-01-01', 'require' => ['php' => '^8.2', 'typo3/cms-core' => '^14'], 'suggest' => ['c/d' => 'More']],
             ]]]),
         ]);
@@ -65,7 +66,7 @@ final class PackagistServiceTest extends UnitTestCase
             ['version' => '1.0.0', 'time' => '2026-01-01', 'php' => '^8.2', 'typo3' => '^14', 'extensions' => ['typo3/cms-core' => '^14']],
             $subject->getPackageVersions('a/b')['1.0.0']
         );
-        self::assertSame(['1.0.0', 'dev-main'], array_keys($subject->getPackageVersions('a/b')));
+        self::assertSame(['1.0.0', 'dev-main', '1.0.x-dev'], array_keys($subject->getPackageVersions('a/b')));
         self::assertSame(['c/d' => 'More'], $subject->getPackageSuggestions('a/b'));
         self::assertCount(1, $requestFactory->requests);
     }
