@@ -208,7 +208,8 @@ export class DependencyTreePanel extends LitElement {
             this.activeNode = target.dataset.key;
             // The node includes its children, so only scroll to its own row.
             target.focus({ preventScroll: true });
-            target.querySelector('.pm-tree-row').scrollIntoView({ block: 'nearest' });
+            // Smooth scrolling of the backend falls behind while a key is held.
+            target.querySelector('.pm-tree-row').scrollIntoView({ block: 'nearest', behavior: 'instant' });
         }
     }
 
