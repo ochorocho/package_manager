@@ -8,6 +8,7 @@ use Ochorocho\PackageManager\Controller\RepositoryController;
 use Ochorocho\PackageManager\Dto\ComposerResult;
 use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Service\OperationLock;
+use Ochorocho\PackageManager\Service\RepositoryDirectoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Ochorocho\PackageManager\Tests\Unit\Fixtures\EnglishLabels;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,6 +24,8 @@ final class RepositoryControllerTest extends UnitTestCase
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'package', 'url' => 'https://example.com/a']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'vcs', 'url' => 'ext::sh -c id']])]
     #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => '../../']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'path', 'url' => 'missing/*']])]
+    #[TestWith(['addRepository', ['name' => 'a', 'type' => 'artifact', 'url' => 'missing']])]
     #[TestWith(['setAuth', ['type' => 'bearer', 'host' => 'https://example.com', 'credentials' => ['token' => 'secret']]])]
     public function invalidConfigurationIsRejectedBeforeAnythingIsChanged(string $action, array $body): void
     {
@@ -71,6 +74,7 @@ final class RepositoryControllerTest extends UnitTestCase
     {
         return new RepositoryController(
             $repositoryService,
+            new RepositoryDirectoryCheck(new EnglishLabels()),
             new OperationLock(new LockFactory()),
             new JsonResponder(new EnglishLabels()),
             new EnglishLabels(),

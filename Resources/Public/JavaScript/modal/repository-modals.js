@@ -72,6 +72,7 @@ export function openAddRepositoryModal(onSuccess) {
         send: () => addRepository({ name: state.name.trim(), type: state.type, url: state.url.trim() }),
         success: () => labels.get('modal.addRepo.success', [state.name.trim()]),
         failure: labels.get('modal.addRepo.error'),
+        fieldIds: { name: 'repo-name', url: 'repo-url' },
         onSuccess,
     });
 }

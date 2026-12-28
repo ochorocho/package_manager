@@ -27,9 +27,12 @@ class JsonResponder
         return new JsonResponse(['status' => 'ok', ...$data], $status);
     }
 
-    public function error(string $message, int $status = 400): JsonResponse
+    /**
+     * @param string $field Name of the input that is wrong
+     */
+    public function error(string $message, int $status = 400, string $field = ''): JsonResponse
     {
-        return new JsonResponse(['status' => 'error', 'message' => $message], $status);
+        return new JsonResponse(['status' => 'error', 'message' => $message, ...($field !== '' ? ['field' => $field] : [])], $status);
     }
 
     public function invalidPackageName(): JsonResponse

@@ -11,6 +11,7 @@ use Ochorocho\PackageManager\Http\JsonResponder;
 use Ochorocho\PackageManager\Http\RequestInput;
 use Ochorocho\PackageManager\Service\Labels;
 use Ochorocho\PackageManager\Service\OperationLock;
+use Ochorocho\PackageManager\Service\RepositoryDirectoryCheck;
 use Ochorocho\PackageManager\Service\RepositoryService;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -25,6 +26,7 @@ class RepositoryController
 {
     public function __construct(
         private readonly RepositoryService $repositoryService,
+        private readonly RepositoryDirectoryCheck $directoryCheck,
         private readonly OperationLock $operationLock,
         private readonly JsonResponder $json,
         private readonly Labels $labels,
@@ -56,16 +58,21 @@ class RepositoryController
             return $this->json->error($this->labels->get('error.repositoryIncomplete'));
         }
         if (!RepositoryRules::isValidName($name)) {
-            return $this->json->error($this->labels->get('modal.addRepo.validation.namePattern'));
+            return $this->json->error($this->labels->get('modal.addRepo.validation.namePattern'), field: 'name');
         }
         if (!in_array($type, RepositoryRules::TYPES, true)) {
             return $this->json->error($this->labels->get('error.repositoryType', implode(', ', RepositoryRules::TYPES)));
         }
         if (!RepositoryRules::isValidUrl($type, $url)) {
-            return $this->json->error($this->labels->get('error.repositoryUrl.' . $type));
+            return $this->json->error($this->labels->get('error.repositoryUrl.' . $type), field: 'url');
         }
+        $problem = $this->directoryCheck->findProblem($type, $url);
+        if ($problem !== null) {
+            return $this->json->error($problem, field: 'url');
+        }
+        $notice = $this->directoryCheck->isEmpty($type, $url) ? $this->labels->get('modal.addRepo.noPackage.' . $type, $url) : '';
 
-        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->addRepository($name, $type, $url));
+        return $this->changeConfiguration(fn(): ComposerResult => $this->repositoryService->addRepository($name, $type, $url), $notice);
     }
 
     /**
@@ -130,10 +137,11 @@ class RepositoryController
 
     /**
      * @param callable(): ComposerResult $change
+     * @param string $notice Shown if the change succeeded
      */
-    private function changeConfiguration(callable $change): JsonResponse
+    private function changeConfiguration(callable $change, string $notice = ''): JsonResponse
     {
-        return $this->json->run(function () use ($change): array {
+        return $this->json->run(function () use ($change, $notice): array {
             $result = $this->operationLock->run($change);
 
             return [
@@ -142,6 +150,7 @@ class RepositoryController
                 'command' => $result->command,
                 'output' => $result->output,
                 'errorOutput' => $result->errorOutput,
+                'notice' => $notice,
             ];
         });
     }

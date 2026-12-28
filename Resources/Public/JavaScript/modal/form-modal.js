@@ -3,7 +3,7 @@ import Modal from '@typo3/backend/modal.js';
 import { SeverityEnum } from '@typo3/backend/enum/severity.js';
 import Notification from '@typo3/backend/notification.js';
 import labels from '~labels/package_manager.module';
-import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
+import { resolveErrorData } from '@ochorocho/package-manager/util/ajax-error.js';
 
 /**
  * Text input with label, hint and validation message, all connected to it.
@@ -39,6 +39,7 @@ export function renderField({ id, label, type = 'text', value, hint = '', error 
  * @param options.validate    () => object of field id => error message
  * @param options.send        () => promise of the server's response
  * @param options.success     message after the request succeeded
+ * @param options.fieldIds    field name of the server => id, to show its error at the field
  * @param options.failure     message if the server gives no reason
  * @param options.onSuccess   called after the request succeeded
  */
@@ -50,6 +51,7 @@ export function openFormModal({
     send,
     success,
     failure,
+    fieldIds = {},
     onSuccess,
     severity = SeverityEnum.info,
     size = Modal.sizes.medium,
@@ -80,6 +82,13 @@ export function openFormModal({
         }
     };
 
+    const focusFirstInvalid = () => {
+        const [id] = Object.keys(errors);
+        if (id) {
+            mountPoint.querySelector(`#${id}`)?.focus();
+        }
+    };
+
     const handleSubmit = async (event) => {
         event?.preventDefault();
         if (sending) {
@@ -87,10 +96,9 @@ export function openFormModal({
         }
         failureMessage = '';
         errors = validate();
-        const [firstInvalid] = Object.keys(errors);
-        if (firstInvalid) {
+        if (Object.keys(errors).length > 0) {
             update();
-            mountPoint.querySelector(`#${firstInvalid}`)?.focus();
+            focusFirstInvalid();
             return;
         }
 
@@ -101,16 +109,25 @@ export function openFormModal({
             if (data.status === 'ok') {
                 modal.hideModal();
                 Notification.success(labels.get('notification.success'), success());
+                if (data.notice) {
+                    Notification.info(title, data.notice);
+                }
                 onSuccess?.();
                 return;
             }
             failureMessage = data.errorOutput || data.message || failure;
         } catch (error) {
             console.error(error);
-            failureMessage = await resolveErrorMessage(error) || failure;
+            const { message, field } = await resolveErrorData(error);
+            if (message && fieldIds[field]) {
+                errors = { [fieldIds[field]]: message };
+            } else {
+                failureMessage = message || failure;
+            }
         }
         sending = false;
         update();
+        focusFirstInvalid();
     };
 
     const modal = Modal.advanced({
