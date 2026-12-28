@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Ochorocho\PackageManager\Service;
 
+use Composer\Semver\VersionParser;
 use Ochorocho\PackageManager\Dto\PackageInfo;
 use Ochorocho\PackageManager\Exception\SearchFailedException;
 use Ochorocho\PackageManager\Http\RepositoryClient;
@@ -104,7 +105,7 @@ class PackagistService
             sprintf(self::PACKAGIST_PACKAGE_URL, $packageName),
             function (array $data): array {
                 $allVersions = array_filter((array)($data['package']['versions'] ?? []), is_array(...));
-                $stable = array_filter($allVersions, static fn(string|int $version): bool => !str_starts_with((string)$version, 'dev-'), ARRAY_FILTER_USE_KEY);
+                $stable = array_filter($allVersions, static fn(string|int $version): bool => VersionParser::parseStability((string)$version) !== 'dev', ARRAY_FILTER_USE_KEY);
                 $versions = [];
                 foreach ($stable + $allVersions as $version => $versionData) {
                     $versions[$version] = [
