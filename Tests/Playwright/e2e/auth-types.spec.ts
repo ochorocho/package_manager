@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
- * Exercises the Authentication section of the Repositories tab. Covers a
+ * Exercises the Authentication section of the page Repositories. Covers a
  * representative subset of auth types (http-basic, bearer, gitlab-oauth) to
  * make sure the dynamic form field swap keeps working. Credentials are
  * stored in `auth.json` on the server and never displayed back to the UI.
@@ -11,7 +11,7 @@ test.describe('Package Manager auth types', () => {
 
     test.beforeEach(async ({ backend }) => {
         await backend.openPackageManager();
-        await backend.contentFrame.getByRole('tab', { name: /Repositories/i }).click();
+        await backend.openPage('Repositories');
         await expect(
             backend.contentFrame.locator('.card-title', { hasText: /Authentication/i })
         ).toBeVisible({ timeout: 15000 });

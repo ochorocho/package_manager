@@ -2,7 +2,7 @@
  * Shared identifiers used across the Package Manager modules.
  */
 
-export const TAB_IDS = Object.freeze({
+export const PAGE_IDS = Object.freeze({
     INSTALLED: 'installed',
     SEARCH: 'search',
     COMPOSER: 'composer',

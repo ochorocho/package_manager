@@ -6,6 +6,8 @@ import { formatCount } from '@ochorocho/package-manager/util/format.js';
 import { renderCard } from '@ochorocho/package-manager/util/card.js';
 import { resolveErrorMessage } from '@ochorocho/package-manager/util/ajax-error.js';
 import { EVENTS } from '@ochorocho/package-manager/util/constants.js';
+import { BusyState } from '@ochorocho/package-manager/util/busy-state.js';
+import { renderRefreshButton } from '@ochorocho/package-manager/util/refresh-button.js';
 import { renderError, renderLoading } from '@ochorocho/package-manager/util/view-states.js';
 
 /**
@@ -15,7 +17,7 @@ import { renderError, renderLoading } from '@ochorocho/package-manager/util/view
  * dependencies. Owns its own expansion state — collapsing, level-1 expand,
  * full expand and per-node toggle. Loads the tree on connect.
  */
-export class DependencyTreePanel extends LitElement {
+export class DependencyTreePanel extends BusyState(LitElement) {
     static properties = {
         tree: { type: Object, state: true },
         loading: { type: Boolean, state: true },
@@ -122,6 +124,7 @@ export class DependencyTreePanel extends LitElement {
             subtitle: formatCount('dependencyTree.subtitle', this.packages.length),
             sticky: true,
             actions: html`
+                ${renderRefreshButton({ disabled: this.busy || this.loading, onClick: () => this.refresh() })}
                 <div class="btn-group" role="group">
                     <button type="button" class="btn btn-default btn-sm"
                         @click=${() => this.expandAll()}

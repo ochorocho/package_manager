@@ -1,7 +1,7 @@
 import { test, expect } from '../fixtures/setup-fixtures';
 
 /**
- * Exercises the Repositories tab: add a composer repository, confirm it
+ * Exercises the page Repositories: add a composer repository, confirm it
  * appears in the list, then remove it. The URL has no repository, so it is
  * only added on request.
  */
@@ -11,7 +11,7 @@ test.describe('Package Manager repositories', () => {
 
     test.beforeEach(async ({ backend }) => {
         await backend.openPackageManager();
-        await backend.contentFrame.getByRole('tab', { name: /Repositories/i }).click();
+        await backend.openPage('Repositories');
         await expect(
             backend.contentFrame.locator('.card-title', { hasText: /Configured Repositories/i })
         ).toBeVisible({ timeout: 15000 });
